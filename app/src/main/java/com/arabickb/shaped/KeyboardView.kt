@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -84,6 +85,11 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val iconPath = Path()
     private val tmp = RectF()
     private val tmp2 = RectF()
 
@@ -113,16 +119,17 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         requestLayout()
     }
 
-    private fun totalHeight(): Float = dp(8f) * 2 + 5 * dp(cfg.keyHeight) + 4 * dp(cfg.gap)
+    private fun baseHeight(): Float = dp(8f) * 2 + 5 * dp(cfg.keyHeight) + 4 * dp(cfg.gap)
+    private fun totalHeight(): Float = baseHeight() + dp(cfg.bottomPad.coerceIn(0, 60).toFloat())
     fun heightPx(): Int = totalHeight().toInt()
 
     fun isEnglish(): Boolean =
-        layer == Layer.EN || (layer in listOf(Layer.NUM, Layer.SYM1, Layer.SYM2) && lastLetters == Layer.EN)
+        layer == Layer.EN || (layer in listOf(Layer.NUM, Layer.SYM1, Layer.SYM2, Layer.SYM3) && lastLetters == Layer.EN)
     fun isExtLayer(): Boolean = layer == Layer.AR_EXT
     fun showLanguage(english: Boolean) = setLayer(if (english) Layer.EN else Layer.AR)
     fun toggleExtLayer() = setLayer(if (layer == Layer.AR_EXT) Layer.AR else Layer.AR_EXT)
     fun showNumbers() { if (layer != Layer.NUM) setLayer(Layer.NUM) }
-    fun backToLetters() { if (layer == Layer.NUM || layer == Layer.SYM1 || layer == Layer.SYM2) setLayer(lastLetters) }
+    fun backToLetters() { if (layer == Layer.NUM || layer == Layer.SYM1 || layer == Layer.SYM2 || layer == Layer.SYM3) setLayer(lastLetters) }
 
     /** يفعّل Shift لمرة واحدة تلقائياً (بداية الجملة) دون إشعار المستمع. */
     fun autoShift(on: Boolean) {
@@ -139,12 +146,8 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         val pad = dp(8f)
         val gap = dp(cfg.gap)
         val contentW = w * cfg.widthPct.coerceIn(40, 100) / 100f
-        val left = when (cfg.align) {
-            0 -> 0f
-            2 -> w - contentW
-            else -> (w - contentW) / 2f
-        }
-        val rowH = (totalHeight() - 2 * pad - (rows.size - 1) * gap) / rows.size
+        val left = (w - contentW) * cfg.hPos.coerceIn(0, 100) / 100f
+        val rowH = (baseHeight() - 2 * pad - (rows.size - 1) * gap) / rows.size
         val gapMid = if (cfg.split) contentW * cfg.splitGap.coerceIn(5, 40) / 100f else 0f
         val out = ArrayList<List<Cell>>()
         rows.forEachIndexed { ri, row ->
@@ -299,6 +302,67 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         }
     }
 
+    /** أيقونات مرسومة (حذف، إدخال، Shift) بحجم واضح بدل رموز النص الصغيرة. */
+    private fun drawIcon(c: Canvas, kind: Kind, r: RectF, color: Int) {
+        val cx = r.centerX()
+        val cy = r.centerY()
+        val s = minOf(r.width(), r.height()) * 0.27f
+        iconPaint.color = color
+        iconPath.reset()
+        when (kind) {
+            Kind.DELETE -> {
+                val hw = s * 1.25f
+                val hh = s * 0.85f
+                val tip = hh * 0.95f
+                iconPath.moveTo(cx - hw, cy)
+                iconPath.lineTo(cx - hw + tip, cy - hh)
+                iconPath.lineTo(cx + hw, cy - hh)
+                iconPath.lineTo(cx + hw, cy + hh)
+                iconPath.lineTo(cx - hw + tip, cy + hh)
+                iconPath.close()
+                val bx = cx + tip * 0.35f
+                val d = hh * 0.42f
+                iconPath.moveTo(bx - d, cy - d)
+                iconPath.lineTo(bx + d, cy + d)
+                iconPath.moveTo(bx + d, cy - d)
+                iconPath.lineTo(bx - d, cy + d)
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.2f)
+                c.drawPath(iconPath, iconPaint)
+            }
+            Kind.ENTER -> {
+                iconPath.moveTo(cx + s, cy - s * 0.9f)
+                iconPath.lineTo(cx + s, cy + s * 0.25f)
+                iconPath.lineTo(cx - s, cy + s * 0.25f)
+                iconPath.moveTo(cx - s + s * 0.65f, cy - s * 0.4f)
+                iconPath.lineTo(cx - s, cy + s * 0.25f)
+                iconPath.lineTo(cx - s + s * 0.65f, cy + s * 0.9f)
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.6f)
+                c.drawPath(iconPath, iconPaint)
+            }
+            Kind.SHIFT -> {
+                iconPath.moveTo(cx, cy - s)
+                iconPath.lineTo(cx - s, cy + s * 0.05f)
+                iconPath.lineTo(cx - s * 0.45f, cy + s * 0.05f)
+                iconPath.lineTo(cx - s * 0.45f, cy + s * 0.9f)
+                iconPath.lineTo(cx + s * 0.45f, cy + s * 0.9f)
+                iconPath.lineTo(cx + s * 0.45f, cy + s * 0.05f)
+                iconPath.lineTo(cx + s, cy + s * 0.05f)
+                iconPath.close()
+                iconPaint.style = if (shift != 0) Paint.Style.FILL else Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.2f)
+                c.drawPath(iconPath, iconPaint)
+                if (shift == 2) {
+                    iconPaint.style = Paint.Style.FILL
+                    tmp2.set(cx - s * 0.45f, cy + s * 1.15f, cx + s * 0.45f, cy + s * 1.4f)
+                    c.drawRoundRect(tmp2, dp(1.5f), dp(1.5f), iconPaint)
+                }
+            }
+            else -> {}
+        }
+    }
+
     private fun drawBubble(c: Canvas, r: RectF, label: String, alpha: Float, lift: Float) {
         val bw = maxOf(r.width() * 1.45f, dp(60f))
         val bh = r.height() * 1.3f
@@ -362,7 +426,8 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
             }
             val dy = level * dp(0.8f)
             tmp.set(cell.r.left, cell.r.top + dy, cell.r.right, cell.r.bottom + dy)
-            centerText(c, label, tmp)
+            if (k.kind == Kind.DELETE || k.kind == Kind.ENTER || k.kind == Kind.SHIFT) drawIcon(c, k.kind, tmp, txt.color)
+            else centerText(c, label, tmp)
             val isDigitKey = label.length == 1 && Character.isDigit(label[0])
             if (cfg.hints && !isDigitKey && k.kind == Kind.CHAR && k.alts.isNotEmpty()) {
                 txt.color = pal.accent
@@ -598,7 +663,7 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
             Kind.SYMBOLS -> setLayer(Layer.SYM1)
             Kind.NUMBERS -> setLayer(Layer.NUM)
             Kind.LETTERS -> setLayer(lastLetters)
-            Kind.SYM_PAGE -> setLayer(if (layer == Layer.SYM1) Layer.SYM2 else Layer.SYM1)
+            Kind.SYM_PAGE -> setLayer(when (layer) { Layer.SYM1 -> Layer.SYM2; Layer.SYM2 -> Layer.SYM3; else -> Layer.SYM1 })
             else -> {}
         }
     }

@@ -14,7 +14,8 @@ class KbConfig(
     val keyHeight: Float,
     val fontScale: Float,
     val widthPct: Int,
-    val align: Int,          // 0 يسار، 1 وسط، 2 يمين
+    val hPos: Int,           // موضع الكيبورد أفقياً من 0 (يسار) إلى 100 (يمين)
+    val bottomPad: Int,      // رفع الكيبورد عن الحافة السفلية (dp)
     val numbers: Boolean,
     val hints: Boolean,
     val flip: Boolean,
@@ -80,7 +81,8 @@ class KbConfig(
                 keyHeight = (if (phone) p.getInt("height_p", 44) else p.getInt("height", 56)).toFloat(),
                 fontScale = p.getInt("font", 100) / 100f,
                 widthPct = p.getInt("width", 100),
-                align = p.getInt("align", 1),
+                hPos = if (p.contains("hpos")) p.getInt("hpos", 50) else when (p.getInt("align", 1)) { 0 -> 0; 2 -> 100; else -> 50 },
+                bottomPad = p.getInt("bpad", 0),
                 numbers = p.getBoolean("numbers", true),
                 hints = p.getBoolean("hints", true),
                 flip = p.getBoolean("flip", false),

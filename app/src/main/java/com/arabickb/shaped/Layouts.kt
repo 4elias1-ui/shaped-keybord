@@ -1,7 +1,7 @@
 package com.arabickb.shaped
 
 enum class Kind { CHAR, SHIFT, EXT, DELETE, ENTER, SPACE, SYMBOLS, NUMBERS, LETTERS, SYM_PAGE, SPACER }
-enum class Layer { AR, AR_EXT, EN, NUM, SYM1, SYM2 }
+enum class Layer { AR, AR_EXT, EN, NUM, SYM1, SYM2, SYM3 }
 
 data class Key(
     val label: String,
@@ -128,7 +128,7 @@ object Layouts {
     private fun effDigits(layer: Layer, lastLetters: Layer, cfg: KbConfig): Int {
         if (cfg.digits != 3) return cfg.digits
         val english = layer == Layer.EN ||
-            ((layer == Layer.NUM || layer == Layer.SYM1 || layer == Layer.SYM2) && lastLetters == Layer.EN)
+            ((layer == Layer.NUM || layer == Layer.SYM1 || layer == Layer.SYM2 || layer == Layer.SYM3) && lastLetters == Layer.EN)
         if (english) return 0
         return if (cfg.arLayout == 4) 2 else 1
     }
@@ -247,14 +247,21 @@ object Layouts {
                 digitsRow(1.1f, ds),
                 plain("@#$%&*-+()/!"),
                 plain("\"':;_=~`|\\?."),
-                listOf(Key("1/2", "", Kind.SYM_PAGE)) + plain("،؛؟«»٪٫€£¥") + del(1.3f),
+                listOf(Key("1/3", "", Kind.SYM_PAGE)) + plain("،؛؟«»٪٫€£¥") + del(1.3f),
                 bottomSym(toLetters, Key("123", "", Kind.NUMBERS)),
             )
             Layer.SYM2 -> listOf(
                 digitsRow(1.1f, ds),
                 plain("°•…©®™✓×÷±≈≠"),
                 plain("<>^{}[]√π∞¿¡"),
-                listOf(Key("2/2", "", Kind.SYM_PAGE)) + plain("‹›“”‘’„‚–—") + del(1.3f),
+                listOf(Key("2/3", "", Kind.SYM_PAGE)) + plain("‹›“”‘’„‚–—") + del(1.3f),
+                bottomSym(toLetters, Key("123", "", Kind.NUMBERS)),
+            )
+            Layer.SYM3 -> listOf(
+                digitsRow(1.1f, ds),
+                plain("∆∑∏∫∂∇≤≥≡∈∉∪"),
+                plain("§¶†‡‰‱♕♔♛♚★☆"),
+                listOf(Key("3/3", "", Kind.SYM_PAGE)) + plain("←→↑↓↔⇄☎✉♪♫") + del(1.3f),
                 bottomSym(toLetters, Key("123", "", Kind.NUMBERS)),
             )
         }
