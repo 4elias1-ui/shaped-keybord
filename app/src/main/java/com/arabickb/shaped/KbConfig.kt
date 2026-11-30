@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
+import kotlin.math.sqrt
 
 /** كل إعدادات الكيبورد تُقرأ من هنا (من SharedPreferences). */
 class KbConfig(
@@ -55,6 +56,10 @@ class KbConfig(
     val vibMs: Int,          // مدة الاهتزاز (0 = اهتزاز النظام)
     val boldKeys: Boolean,
     val autoCap: Boolean,    // أول حرف كبير تلقائياً (إنجليزي)
+    val landscape: Boolean,  // الشاشة أفقية
+    val compactTop: Boolean, // أفقي: الأيقونات والاقتراحات في سطر واحد لتوفير الارتفاع
+    val screenHdp: Int,      // ارتفاع الشاشة المكتشف (dp)
+    val estTotalDp: Int,     // الارتفاع الكلي المقدّر للكيبورد (dp)
     val night: Boolean,
 ) {
     val amoled: Boolean get() = themeMode == 3
@@ -65,9 +70,37 @@ class KbConfig(
 
         private fun opt(p: SharedPreferences, k: String): Int? = if (p.contains(k)) p.getInt(k, 0) else null
 
+        /** مقدار ارتفاع الشريط العلوي وبقية الصفوف غير المفاتيح (dp) لحساب ما تبقى للمفاتيح. */
+        private fun overheadDp(phone: Boolean, compactTop: Boolean, suggest: Boolean, prow: Boolean, writer: Boolean): Float {
+            val top = if (compactTop) 42f else (if (phone) 44f else 52f) + (if (suggest) (if (phone) 34f else 38f) else 0f)
+            return top + (if (prow) (if (phone) 28f else 34f) else 0f) + (if (writer) 36f else 0f)
+        }
+
         fun load(p: SharedPreferences, ctx: Context): KbConfig {
             val mode = p.getInt("theme", 0)
-            val phone = ctx.resources.configuration.smallestScreenWidthDp < 600
+            val phone = Screen.isPhone(ctx)
+            val landscape = Screen.isLandscape(ctx)
+            val screenH = Screen.heightDp(ctx).coerceAtLeast(240)
+            val compactTop = landscape && Screen.widthDp(ctx) >= 560
+            val gapDp = p.getInt("gap", if (phone) 4 else 6)
+            val suggestOn = p.getBoolean("suggest", true)
+            val prowOn = p.getBoolean("prow", !phone)
+            val writerOn = p.getBoolean("writer", false)
+            val bpad = p.getInt("bpad", 0)
+            val userKey = (if (phone) p.getInt("height_p", 44) else p.getInt("height", 56)).toFloat()
+            // التكيّف التلقائي: لا يتجاوز الكيبورد نسبة معيّنة من ارتفاع الشاشة (يحلّ مشكلة الوضع الأفقي)
+            val fit = p.getBoolean("autofit", true)
+            val maxPct = if (landscape) p.getInt("maxh_l", 50) else p.getInt("maxh_p", 50)
+            val overhead = overheadDp(phone, compactTop, suggestOn, prowOn, writerOn)
+            val inner = 16f + 4 * gapDp
+            var keyH = userKey
+            if (fit) {
+                val room = (screenH * maxPct / 100f - overhead - inner - bpad) / 5f
+                // أرضية لحجم المفتاح: أصغر قليلاً على الهاتف الأفقي (يُعرض فيه 4 صفوف أطول قليلاً)
+                val floor = if (landscape && phone) 24f else 28f
+                keyH = minOf(userKey, maxOf(room, floor))
+            }
+            val est = (overhead + inner + 5 * keyH + bpad).toInt()
             val night = when (mode) {
                 1 -> false
                 2, 3 -> true
@@ -77,13 +110,13 @@ class KbConfig(
                 themeMode = mode,
                 accent = p.getInt("accent", 5),
                 radius = p.getInt("radius", 10).toFloat(),
-                gap = p.getInt("gap", if (phone) 4 else 6).toFloat(),
-                keyHeight = (if (phone) p.getInt("height_p", 44) else p.getInt("height", 56)).toFloat(),
+                gap = gapDp.toFloat(),
+                keyHeight = keyH,
                 fontScale = p.getInt("font", 100) / 100f,
-                widthPct = p.getInt("width", 100),
-                hPos = if (p.contains("hpos")) p.getInt("hpos", 50) else when (p.getInt("align", 1)) { 0 -> 0; 2 -> 100; else -> 50 },
-                bottomPad = p.getInt("bpad", 0),
-                numbers = p.getBoolean("numbers", true),
+                widthPct = if (landscape) p.getInt("width_l", if (phone) 80 else 100) else p.getInt("width", 100),
+                hPos = if (landscape) p.getInt("hpos_l", 50) else if (p.contains("hpos")) p.getInt("hpos", 50) else when (p.getInt("align", 1)) { 0 -> 0; 2 -> 100; else -> 50 },
+                bottomPad = bpad,
+                numbers = if (landscape && phone) p.getBoolean("numbers_l", false) else p.getBoolean("numbers", true),
                 hints = p.getBoolean("hints", true),
                 flip = p.getBoolean("flip", false),
                 haptic = p.getBoolean("haptic", true),
@@ -104,11 +137,11 @@ class KbConfig(
                 bgGradR = p.getInt("bggrad_r", 0),
                 bgDimR = p.getInt("bgdim_r", 30),
                 keyAlpha = p.getInt("keyalpha", 100),
-                previewRow = p.getBoolean("prow", !phone),
+                previewRow = prowOn,
                 split = p.getBoolean("split", false),
                 splitGap = p.getInt("splitgap", 20),
                 wrapLen = p.getInt("wrap", 0),
-                suggest = p.getBoolean("suggest", true),
+                suggest = suggestOn,
                 autoFix = p.getBoolean("autofix", true),
                 cKey = opt(p, "c_key"),
                 cFunc = opt(p, "c_func"),
@@ -122,6 +155,10 @@ class KbConfig(
                 vibMs = p.getInt("vibms", 14),
                 boldKeys = p.getBoolean("bold", false),
                 autoCap = p.getBoolean("autocap", true),
+                landscape = landscape,
+                compactTop = compactTop,
+                screenHdp = screenH,
+                estTotalDp = est,
                 night = night,
             )
         }
@@ -208,5 +245,31 @@ class Palette(
             val onAccent = if (ca != null) contrastOn(accent) else b.onAccent
             return Palette(bg, key, func, pressed, text, hint, edge, accent, onAccent)
         }
+    }
+}
+
+/** التعرّف على الشاشة: الأبعاد والاتجاه ونوع الجهاز، لتكييف الكيبورد معها. */
+object Screen {
+    fun widthDp(ctx: Context): Int = ctx.resources.configuration.screenWidthDp
+    fun heightDp(ctx: Context): Int = ctx.resources.configuration.screenHeightDp
+    fun isLandscape(ctx: Context): Boolean =
+        ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    fun isPhone(ctx: Context): Boolean = ctx.resources.configuration.smallestScreenWidthDp < 600
+
+    /** القطر الفعلي التقريبي بالإنش. */
+    fun diagonalInches(ctx: Context): Double {
+        val dm = ctx.resources.displayMetrics
+        val w = dm.widthPixels / dm.xdpi.toDouble()
+        val h = dm.heightPixels / dm.ydpi.toDouble()
+        return sqrt(w * w + h * h)
+    }
+
+    fun describe(ctx: Context, c: KbConfig): String {
+        val dm = ctx.resources.displayMetrics
+        val pct = if (c.screenHdp > 0) c.estTotalDp * 100 / c.screenHdp else 0
+        return "الشاشة: " + widthDp(ctx) + "×" + heightDp(ctx) + " dp  (" + dm.widthPixels + "×" + dm.heightPixels + " بكسل)\n" +
+            "الحجم التقريبي: " + String.format(java.util.Locale.US, "%.1f", diagonalInches(ctx)) + " إنش • الكثافة " + dm.densityDpi + " dpi\n" +
+            "الجهاز: " + (if (isPhone(ctx)) "هاتف" else "تابلت") + " • الاتجاه الحالي: " + (if (isLandscape(ctx)) "أفقي" else "عمودي") + "\n" +
+            "ارتفاع الكيبورد المحسوب الآن: نحو " + c.estTotalDp + " dp (" + pct + "% من ارتفاع الشاشة)"
     }
 }

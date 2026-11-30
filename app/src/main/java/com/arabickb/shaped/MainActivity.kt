@@ -38,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private var previewFrame: BgLinearLayout? = null
     private var previewRev = false
     private var statusView: TextView? = null
+    private var screenInfoView: TextView? = null
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onImagePicked(uri, false)
@@ -88,6 +89,27 @@ class MainActivity : AppCompatActivity() {
         val c = KbConfig.load(prefs, this)
         previewFrame?.applyBg(c, previewRev)
         preview?.applyConfig(c)
+        updateScreenInfo()
+    }
+
+    private fun updateScreenInfo() {
+        val v = screenInfoView ?: return
+        v.text = Screen.describe(this, KbConfig.load(prefs, this))
+    }
+
+    /** توصية جاهزة بحسب نوع الشاشة (هاتف/تابلت) تحدّ من ارتفاع وعرض الكيبورد في كل اتجاه. */
+    private fun applyScreenRecommendation() {
+        val phone = Screen.isPhone(this)
+        edit {
+            putBoolean("autofit", true)
+            putInt("maxh_p", if (phone) 45 else 40)
+            putInt("maxh_l", if (phone) 48 else 45)
+            putInt("width_l", if (phone) 80 else 100)
+            putInt("hpos_l", 50)
+            putBoolean("numbers_l", false)
+        }
+        Toast.makeText(this, "طُبّقت توصية هذه الشاشة", Toast.LENGTH_SHORT).show()
+        recreate()
     }
 
     // ===== الثيمات المحفوظة =====
@@ -491,6 +513,21 @@ class MainActivity : AppCompatActivity() {
             sw("إظهار سطر المعاينة فوق الكيبورد", "prow", tablet)
         }
 
+        section("الشاشة والاتجاه (مهم للوضع الأفقي)", "📱", false) {
+            val info = TextView(ctx).apply { textSize = 13f; setPadding(0, dp(2), 0, dp(8)) }
+            screenInfoView = info
+            cur.addView(info)
+            cur.addView(body("يتعرّف الكيبورد على أبعاد شاشتك واتجاهها، ويحدّ ارتفاعه بنسبة من الشاشة حتى لا يغطيها، خاصة في الوضع الأفقي. لكل اتجاه إعداداته."))
+            sw("التكيّف التلقائي مع الشاشة (يصغّر المفاتيح عند الحاجة)", "autofit", true)
+            slider("أقصى ارتفاع للكيبورد في الوضع العمودي (% من الشاشة)", "maxh_p", 30, 70, 50, "%")
+            slider("أقصى ارتفاع للكيبورد في الوضع الأفقي (% من الشاشة)", "maxh_l", 25, 70, 50, "%")
+            slider("عرض الكيبورد في الوضع الأفقي", "width_l", 40, 100, if (tablet) 100 else 80, "%")
+            slider("موضع الكيبورد في الوضع الأفقي (0 يسار … 100 يمين)", "hpos_l", 0, 100, 50, "")
+            sw("صف الأرقام في الوضع الأفقي على الهاتف", "numbers_l", false)
+            cur.addView(btn("تطبيق التوصية لهذه الشاشة") { applyScreenRecommendation() }, lp())
+            cur.addView(body("لرؤية أثر الإعدادات الأفقية أدر الجهاز أفقياً؛ تتحدث المعاينة في الأعلى تلقائياً."))
+        }
+
         section("التخطيطات والأرقام", "⌨", false) {
             spinner("تخطيط الحروف العربية", "arlayout",
                 listOf("حديث (الافتراضي)", "Windows القياسي (101)", "أبجدي (حسب ترتيب الحروف)", "صوتي (QWERTY)", "فارسي (ISIRI)"), 0)
@@ -656,5 +693,6 @@ class MainActivity : AppCompatActivity() {
         page.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(page)
         updateStatus()
+        updateScreenInfo()
     }
 }

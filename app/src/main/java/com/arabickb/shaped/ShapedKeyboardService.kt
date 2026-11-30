@@ -173,19 +173,15 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         strip.addView(icon("⚙", 1f, ts) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
-        btnEmoji = icon("😊", 1f, ts) { showPanel(if (panelMode == 1) 0 else 1) }
-        strip.addView(btnEmoji)
-        btnClip = icon("📋", 1f, ts) { showPanel(if (panelMode == 2) 0 else 2) }
-        strip.addView(btnClip)
-        btnTools = icon("🧰", 1f, ts) { showPanel(if (panelMode == 3 || panelMode == 4) 0 else 3) }
-        strip.addView(btnTools)
 
-        // زر الكتابة المعكوسة: زر واحد بمصباح صغير (يشتعل = معكوس، مطفأ = عادي)
+        // زر الكتابة المعكوسة: دائرة مجوفة بجانب الإعدادات (يمتلئ جوفها بالأخضر عند التشغيل)
         lamp = LampButton(this)
         lamp.style(withA(pal.func, 215), pal.text, pal.accent, withA(pal.hint, 255))
         lamp.setLit(converting, false)
-        lamp.layoutParams = LinearLayout.LayoutParams(0, dp(if (ph) 30f else 34f), 2.2f).apply {
-            setMargins(dp(4f), 0, dp(4f), 0)
+        lamp.contentDescription = "الكتابة المعكوسة"
+        val ringSize = dp(if (ph || cfg.compactTop) 28f else 32f)
+        lamp.layoutParams = LinearLayout.LayoutParams(ringSize, ringSize).apply {
+            setMargins(dp(6f), 0, dp(6f), 0)
         }
         lamp.setOnClickListener { setConverting(!converting) }
         lamp.setOnLongClickListener {
@@ -194,6 +190,13 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             true
         }
         strip.addView(lamp)
+
+        btnEmoji = icon("😊", 1f, ts) { showPanel(if (panelMode == 1) 0 else 1) }
+        strip.addView(btnEmoji)
+        btnClip = icon("📋", 1f, ts) { showPanel(if (panelMode == 2) 0 else 2) }
+        strip.addView(btnClip)
+        btnTools = icon("🧰", 1f, ts) { showPanel(if (panelMode == 3 || panelMode == 4) 0 else 3) }
+        strip.addView(btnTools)
 
         strip.addView(icon("🌐", 1f, ts) {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
@@ -204,12 +207,6 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         // الضغط المطوّل على (ع) يفتح الحروف الإضافية (پ چ ژ گ ...)
         btnAr.setOnLongClickListener { showPanel(0); keyboard.toggleExtLayer(); true }
         strip.addView(btnAr)
-        root.addView(
-            strip,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (ph) 38f else 44f)).apply {
-                setMargins(dp(6f), dp(if (ph) 4f else 6f), dp(6f), dp(2f))
-            },
-        )
 
         // ===== سطر المعاينة =====
         previewRow = LinearLayout(this).apply {
@@ -230,7 +227,6 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         previewRow.addView(preview, LinearLayout.LayoutParams(0, dp(if (cfg.phone) 28f else 34f), 1f))
         previewRow.addView(chipMode, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30f)).apply { marginEnd = dp(6f) })
         previewRow.addView(actionPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30f)))
-        root.addView(previewRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // ===== شريط الكاتب ☕ =====
         val wbox = LinearLayout(this).apply {
@@ -266,7 +262,6 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             addView(wbox)
             visibility = if (writer) View.VISIBLE else View.GONE
         }
-        root.addView(writerBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36f)))
 
         // ===== شريط اقتراح الكلمات =====
         suggestRow = LinearLayout(this).apply {
@@ -276,7 +271,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             visibility = if (cfg.suggest) View.VISIBLE else View.GONE
         }
         sugViews.clear()
-        val nSug = if (cfg.phone) 3 else 5
+        val nSug = if (cfg.compactTop) 4 else if (cfg.phone) 3 else 5
         for (i in 0 until nSug) {
             val tv = TextView(this).apply {
                 textSize = if (cfg.phone) 15f else 17f
@@ -294,7 +289,33 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             lp.marginEnd = dp(3f)
             suggestRow.addView(tv, lp)
         }
-        root.addView(suggestRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // ===== ترتيب الصفوف =====
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        if (cfg.compactTop) {
+            // الوضع الأفقي: الأيقونات والاقتراحات في سطر واحد لتوفير الارتفاع
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            suggestRow.setPadding(0, 0, 0, 0)
+            top.addView(strip, LinearLayout.LayoutParams(0, dp(36f), 1f))
+            top.addView(suggestRow, LinearLayout.LayoutParams(0, dp(36f), 1.2f).apply { marginStart = dp(6f) })
+            root.addView(top, LinearLayout.LayoutParams(match, wrap).apply { setMargins(dp(6f), dp(3f), dp(6f), dp(3f)) })
+            root.addView(previewRow, LinearLayout.LayoutParams(match, wrap))
+            root.addView(writerBar, LinearLayout.LayoutParams(match, dp(36f)))
+        } else {
+            root.addView(
+                strip,
+                LinearLayout.LayoutParams(match, dp(if (ph) 38f else 44f)).apply {
+                    setMargins(dp(6f), dp(if (ph) 4f else 6f), dp(6f), dp(2f))
+                },
+            )
+            root.addView(previewRow, LinearLayout.LayoutParams(match, wrap))
+            root.addView(writerBar, LinearLayout.LayoutParams(match, dp(36f)))
+            root.addView(suggestRow, LinearLayout.LayoutParams(match, wrap))
+        }
 
         // ===== المحتوى: الكيبورد + اللوحات =====
         keyboard = KeyboardView(this, cfg).apply { listener = this@ShapedKeyboardService }
@@ -855,13 +876,16 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
 
     /** يد واحدة: كامل العرض ← يمين (70%) ← يسار (70%) ← كامل العرض. */
     override fun oneHand() {
-        val w = prefs.getInt("width", 100)
-        val h = prefs.getInt("hpos", 50)
+        val wk = if (cfg.landscape) "width_l" else "width"
+        val hk = if (cfg.landscape) "hpos_l" else "hpos"
+        val full = if (cfg.landscape && cfg.phone) 80 else 100
+        val w = prefs.getInt(wk, full)
+        val h = prefs.getInt(hk, 50)
         val e = prefs.edit()
         val msg: String
-        if (w >= 100) { e.putInt("width", 70).putInt("hpos", 100); msg = "يد واحدة: يمين" }
-        else if (h >= 100) { e.putInt("width", 70).putInt("hpos", 0); msg = "يد واحدة: يسار" }
-        else { e.putInt("width", 100).putInt("hpos", 50); msg = "كامل العرض" }
+        if (w >= full) { e.putInt(wk, 55).putInt(hk, 100); msg = "يد واحدة: يمين" }
+        else if (h >= 100) { e.putInt(wk, 55).putInt(hk, 0); msg = "يد واحدة: يسار" }
+        else { e.putInt(wk, full).putInt(hk, 50); msg = "العرض الكامل" }
         e.putLong("stamp", System.currentTimeMillis()).apply()
         toast(msg)
         setInputView(onCreateInputView())

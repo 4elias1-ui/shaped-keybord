@@ -6,35 +6,31 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
 
-/** زر واحد بمصباح صغير في زاويته: يشتعل عند تفعيل الكتابة المعكوسة ويُطفأ في الكتابة العادية. */
+/**
+ * زر الكتابة المعكوسة: دائرة مجوفة؛ عند التشغيل يمتلئ جوفها بالأخضر ويتوهّج،
+ * وعند الإطفاء تعود مجوّفة (الكتابة العادية).
+ */
 class LampButton(context: Context) : View(context) {
-    var label: String = "معكوس"
     private var lit = false
     private var glow = 0f
     private var animator: ValueAnimator? = null
-    private var bgColor = 0xFF2E3033.toInt()
     private var textColor = 0xFFE6E7EA.toInt()
-    private var accentColor = 0xFF22D3EE.toInt()
-    private var lampOffColor = 0xFF55595F.toInt()
-    private val lampOnColor = 0xFF39F58A.toInt()
+    private var ringOff = 0xFF8A8F9C.toInt()
+    private val lampOn = 0xFF39F58A.toInt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
     private val d = resources.displayMetrics.density
 
     fun style(bg: Int, text: Int, accent: Int, lampOff: Int) {
-        bgColor = bg
         textColor = text
-        accentColor = accent
-        lampOffColor = lampOff
+        ringOff = lampOff
         invalidate()
     }
 
-    /** يشعل أو يطفئ المصباح؛ animate = false لتعيين الحالة فوراً. */
+    /** يشعل أو يطفئ الزر؛ animate = false لتعيين الحالة فوراً. */
     fun setLit(v: Boolean, animate: Boolean = true) {
         if (lit == v && animate) return
         lit = v
@@ -68,38 +64,41 @@ class LampButton(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        rect.set(0f, 0f, w, h)
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        paint.color = bgColor
-        canvas.drawRoundRect(rect, h / 2, h / 2, paint)
+        val cx = width / 2f
+        val cy = height / 2f
+        val sw = 2.4f * d
+        val r = minOf(width, height) / 2f - sw / 2f - 2f * d
+        if (r <= 0f) return
 
-        // المصباح في الزاوية العليا
-        val cx = w - 13 * d
-        val cy = h * 0.3f
+        // توهّج خارجي عند التشغيل
         if (glow > 0.01f) {
-            val gr = 12 * d
+            val gr = r * 2.1f
+            paint.style = Paint.Style.FILL
             paint.shader = RadialGradient(
                 cx, cy, gr,
-                intArrayOf(Color.argb((170 * glow).toInt(), 57, 245, 138), Color.argb(0, 57, 245, 138)),
+                intArrayOf(Color.argb((150 * glow).toInt(), 57, 245, 138), Color.argb(0, 57, 245, 138)),
                 null, Shader.TileMode.CLAMP,
             )
             canvas.drawCircle(cx, cy, gr, paint)
             paint.shader = null
         }
-        paint.color = lerp(lampOffColor, lampOnColor, glow)
-        canvas.drawCircle(cx, cy, 4 * d, paint)
-        paint.color = Color.argb((120 + 100 * glow).toInt(), 255, 255, 255)
-        canvas.drawCircle(cx - 1.2f * d, cy - 1.2f * d, 1.2f * d, paint)
-
-        // النص
-        paint.color = lerp(textColor, accentColor, glow)
-        paint.textSize = 14f * resources.displayMetrics.scaledDensity
+        // الجوف: شفاف عند الإطفاء، أخضر مضيء عند التشغيل
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        paint.color = Color.argb((235 * glow).toInt(), 57, 245, 138)
+        canvas.drawCircle(cx, cy, r, paint)
+        // الإطار
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = sw
+        paint.color = lerp(ringOff, lampOn, glow)
+        canvas.drawCircle(cx, cy, r, paint)
+        // رمز الانعكاس داخل الدائرة
+        paint.style = Paint.Style.FILL
+        paint.color = lerp(textColor, 0xFF06301A.toInt(), glow)
+        paint.textSize = r * 1.05f
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.textAlign = Paint.Align.CENTER
         val fm = paint.fontMetrics
-        canvas.drawText(label, w / 2 - 6 * d, h / 2 - (fm.ascent + fm.descent) / 2 + 2 * d, paint)
+        canvas.drawText("⇄", cx, cy - (fm.ascent + fm.descent) / 2, paint)
     }
 }
