@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
@@ -19,6 +20,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -30,6 +32,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class MainActivity : AppCompatActivity() {
@@ -64,19 +67,37 @@ class MainActivity : AppCompatActivity() {
     )
     private val themeBools = listOf("fround", "edge", "hints", "preview", "flip", "numbers", "split", "bgsplit", "prow", "bold")
 
-    /** ثيمات جاهزة كاملة (ألوان + شكل المفاتيح + خلفية). */
-    private val readyThemes: List<Pair<String, String>> = listOf(
-        "سماوي ليلي" to "theme=2;accent=5;kstyle=0",
-        "أبيض نقي" to "theme=1;accent=0;kstyle=0",
-        "أسود ذهبي" to "theme=3;kstyle=0;c_accent=-2838729;c_key=-15264755;c_func=-14541550;c_text=-792639",
-        "غابة" to "theme=2;kstyle=0;c_bg=-16048361;c_key=-15453398;c_func=-14988741;c_accent=-11870592;c_text=-1640724",
-        "وردي ناعم" to "theme=1;kstyle=0;radius=14;c_bg=-6932;c_key=-1;c_func=-15660;c_accent=-2079365;c_text=-12969436",
-        "نيون" to "theme=3;kstyle=2;radius=12;c_accent=-53613;c_key=-15921900;c_func=-15069136;c_text=-1507329",
-        "زجاجي ليلي" to "theme=2;accent=5;kstyle=3;radius=14;bgmode=1;bggrad=3",
-        "غروب زجاجي" to "theme=2;accent=2;kstyle=3;radius=14;bgmode=1;bggrad=0",
-        "محيط" to "theme=2;accent=5;kstyle=3;radius=12;bgmode=1;bggrad=1",
-        "رمادي كلاسيكي" to "theme=1;accent=0;kstyle=1;radius=6",
-    )
+    /** معرض الثيمات الجاهزة: بطاقات بمعاينة مصغّرة، والضغط على أي بطاقة يطبّق الثيم فوراً. */
+    private fun themeGallery(): View {
+        val hs = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (t in ReadyThemes.ALL) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+            }
+            col.addView(ThemeSwatch(this, t), LinearLayout.LayoutParams(dp(104), dp(68)))
+            col.addView(
+                TextView(this).apply {
+                    text = t.name
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(0, dp(4), 0, 0)
+                },
+                LinearLayout.LayoutParams(dp(104), LinearLayout.LayoutParams.WRAP_CONTENT),
+            )
+            col.setOnClickListener {
+                applyThemeData(t.data)
+                Toast.makeText(this, "طُبّق ثيم «${t.name}»", Toast.LENGTH_SHORT).show()
+                recreate()
+            }
+            row.addView(col)
+        }
+        hs.addView(row)
+        return hs
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -285,6 +306,10 @@ class MainActivity : AppCompatActivity() {
         prefs = getSharedPreferences("kb", Context.MODE_PRIVATE)
         val ctx = this
         val tablet = resources.configuration.smallestScreenWidthDp >= 600
+        val cOnVar = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF666666.toInt())
+        val cPrimary = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorPrimary, 0xFF3F5EFB.toInt())
+        val cPrimaryC = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorPrimaryContainer, 0xFFE0E0FF.toInt())
+        val cOnPrimaryC = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnPrimaryContainer, 0xFF000000.toInt())
 
         val page = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -298,26 +323,53 @@ class MainActivity : AppCompatActivity() {
 
         fun lp() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = dp(8) }
-        fun body(t: String) = TextView(ctx).apply { text = t; textSize = 14f; setPadding(0, dp(2), 0, dp(8)) }
-        fun btn(t: String, onClick: () -> Unit) = MaterialButton(ctx).apply {
+        fun body(t: String) = TextView(ctx).apply {
+            text = t; textSize = 13f; setTextColor(cOnVar); setLineSpacing(0f, 1.15f); setPadding(0, dp(2), 0, dp(8))
+        }
+        fun btn(t: String, onClick: () -> Unit) = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = t; setOnClickListener { onClick() }
         }
+        fun primaryBtn(t: String, onClick: () -> Unit) = MaterialButton(ctx).apply {
+            text = t; setOnClickListener { onClick() }
+        }
+        fun subhead(t: String) = TextView(ctx).apply {
+            text = t; textSize = 14f; setTypeface(typeface, Typeface.BOLD); setTextColor(cPrimary); setPadding(0, dp(12), 0, dp(4))
+        }
         fun sw(t: String, key: String, def: Boolean) {
-            cur.addView(MaterialSwitch(ctx).apply {
-                text = t; isChecked = prefs.getBoolean(key, def)
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            val s = MaterialSwitch(ctx).apply {
+                isChecked = prefs.getBoolean(key, def)
                 setOnCheckedChangeListener { _, c -> edit { putBoolean(key, c) } }
-            }, lp())
+            }
+            row.addView(TextView(ctx).apply { text = t; textSize = 14f }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            row.addView(s)
+            row.setOnClickListener { s.toggle() }
+            cur.addView(row, lp())
         }
         fun slider(label: String, key: String, lo: Int, hi: Int, def: Int, unit: String = "") {
             val curV = prefs.getInt(key, def).coerceIn(lo, hi)
-            val tv = TextView(ctx).apply { textSize = 14f; text = "$label: $curV$unit" }
-            cur.addView(tv)
+            val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val chip = TextView(ctx).apply {
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(cOnPrimaryC)
+                background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(cPrimaryC) }
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                text = "$curV$unit"
+            }
+            head.addView(TextView(ctx).apply { textSize = 14f; text = label }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            head.addView(chip)
+            cur.addView(head)
             val sb = SeekBar(ctx)
             sb.max = hi - lo
             sb.progress = curV - lo
             sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
-                    tv.text = "$label: ${p + lo}$unit"
+                    chip.text = "${p + lo}$unit"
                     if (u) edit { putInt(key, p + lo) }
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -359,7 +411,7 @@ class MainActivity : AppCompatActivity() {
             cur.addView(row, lp())
         }
         fun bgSection(heading: String, suffix: String, rev: Boolean) {
-            cur.addView(TextView(ctx).apply { text = heading; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(8), 0, dp(4)) })
+            cur.addView(subhead(heading))
             spinner("نوع الخلفية", "bgmode$suffix", listOf("لون الثيم", "تدرّج لوني", "صورة من المعرض"), 0)
             spinner("التدرّج", "bggrad$suffix", Backgrounds.NAMES, 0)
             cur.addView(btn("اختيار صورة من المعرض") { if (rev) pickImageR.launch("image/*") else pickImage.launch("image/*") }, lp())
@@ -371,35 +423,56 @@ class MainActivity : AppCompatActivity() {
             slider("تعتيم الصورة", "bgdim$suffix", 0, 80, 30, "%")
         }
 
-        /** قسم قابل للطي داخل بطاقة. */
+        val allSections = ArrayList<Pair<LinearLayout, () -> Unit>>()
+
+        /** قسم قابل للطي داخل بطاقة؛ فتح قسم يطوي بقية الأقسام ليبقى كل شيء مرتباً. */
         fun section(titleText: String, emoji: String, expanded: Boolean, build: () -> Unit) {
             val card = MaterialCardView(ctx).apply {
-                radius = dp(16).toFloat()
+                radius = dp(18).toFloat()
                 cardElevation = 0f
                 strokeWidth = dp(1)
                 setStrokeColor(0x33808080)
             }
             val inner = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(8), dp(16), dp(8))
+                setPadding(dp(14), dp(4), dp(14), dp(4))
             }
-            val header = TextView(ctx).apply {
-                textSize = 17f
-                setTypeface(typeface, Typeface.BOLD)
+            val header = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(10), 0, dp(10))
             }
+            val icon = TextView(ctx).apply {
+                text = emoji
+                textSize = 17f
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cPrimaryC) }
+            }
+            val title = TextView(ctx).apply {
+                text = titleText
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            val chev = TextView(ctx).apply { textSize = 18f; setTextColor(cOnVar) }
+            header.addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) })
+            header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            header.addView(chev)
             val content = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 visibility = if (expanded) View.VISIBLE else View.GONE
                 setPadding(0, 0, 0, dp(6))
             }
-            fun setHeader() {
-                header.text = (if (content.visibility == View.VISIBLE) "▾  " else "◂  ") + emoji + "  " + titleText
-            }
-            setHeader()
+            val refresh = { chev.text = if (content.visibility == View.VISIBLE) "⌄" else "‹" }
+            refresh()
+            allSections.add(Pair(content, refresh))
             header.setOnClickListener {
-                content.visibility = if (content.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                setHeader()
+                val wasOpen = content.visibility == View.VISIBLE
+                for (sec in allSections) {
+                    sec.first.visibility = View.GONE
+                    sec.second()
+                }
+                if (!wasOpen) content.visibility = View.VISIBLE
+                refresh()
             }
             inner.addView(header)
             inner.addView(content)
@@ -419,6 +492,15 @@ class MainActivity : AppCompatActivity() {
         frame.addView(pv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         previewFrame = frame
         preview = pv
+        page.addView(
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(14), dp(18), dp(2))
+                addView(TextView(ctx).apply { text = "⌨  كيبورد عربي محوّل"; textSize = 22f; setTypeface(typeface, Typeface.BOLD) })
+                addView(TextView(ctx).apply { text = "الإعدادات: افتح قسماً من القائمة أدناه، والمعاينة تتحدث فوراً"; textSize = 12.5f; setTextColor(cOnVar) })
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
         val pvCard = MaterialCardView(ctx).apply {
             radius = dp(16).toFloat()
             cardElevation = dp(3).toFloat()
@@ -454,23 +536,14 @@ class MainActivity : AppCompatActivity() {
             cur.addView(btn("2) اختيار الكيبورد") {
                 (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
             }, lp())
+            cur.addView(primaryBtn("📐 تعديل حجم الكيبورد بالسحب") { startActivity(Intent(ctx, ResizeActivity::class.java)) }, lp())
             cur.addView(EditText(ctx).apply { hint = "جرّب الكتابة هنا"; minLines = 2; gravity = Gravity.TOP }, lp())
         }
 
         section("الثيم والمظهر", "🎨", false) {
-            cur.addView(body("ثيمات جاهزة: اختر واحداً ثم اضغط تطبيق (يغيّر الألوان وشكل المفاتيح والخلفية)."))
-            var chosenReady = 0
-            val readySpinner = Spinner(ctx)
-            readySpinner.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, readyThemes.map { it.first })
-            readySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { chosenReady = pos }
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-            cur.addView(readySpinner, lp())
-            cur.addView(btn("تطبيق الثيم الجاهز") {
-                applyThemeData(readyThemes[chosenReady].second)
-                recreate()
-            }, lp())
+            cur.addView(body("اضغط على أي ثيم لتطبيقه فوراً (الألوان وشكل المفاتيح والخلفية). مرّر يميناً ويساراً لرؤية الباقي."))
+            cur.addView(themeGallery(), lp())
+            cur.addView(subhead("تخصيص المظهر"))
             spinner("وضع الألوان", "theme", listOf("حسب النظام", "فاتح", "داكن", "أسود تماماً (AMOLED)"), 0)
             spinner("لون التمييز", "accent", listOf("أزرق", "أخضر", "وردي", "بنفسجي", "برتقالي", "سماوي"), 5)
             spinner("شكل المفاتيح", "kstyle", listOf("ناعم متدرّج", "مسطّح", "حدود فقط", "زجاجي"), 0)
@@ -485,28 +558,17 @@ class MainActivity : AppCompatActivity() {
             sw("فقاعة تكبير الحرف عند الضغط", "preview", true)
         }
 
-        section("ألوان مخصصة", "🖌", false) {
-            cur.addView(body("اختر أي لون، أو اضغط «افتراضي» للرجوع إلى لون الثيم."))
-            colorRow("لون المفاتيح", "c_key")
-            colorRow("لون مفاتيح الوظائف", "c_func")
-            colorRow("لون الخلفية", "c_bg")
-            colorRow("لون التمييز", "c_accent")
-            colorRow("لون النص", "c_text")
-        }
-
-        section("الخلفية", "🖼", false) {
-            sw("خلفية مختلفة للكتابة المعكوسة (تتغير عند الضغط على زر معكوس)", "bgsplit", false)
-            bgSection("خلفية الكتابة العادية (وهي الخلفية الوحيدة إن لم تفعّل الخيار أعلاه)", "", false)
-            bgSection("خلفية الكتابة المعكوسة", "_r", true)
-        }
-
         section("الأبعاد والموضع", "📐", false) {
-            cur.addView(body("حرّك المنزلقات وراقب المعاينة في الأعلى؛ التغيير فوري وسلس."))
+            cur.addView(primaryBtn("📐 تعديل الحجم بالسحب والأسهم") { startActivity(Intent(ctx, ResizeActivity::class.java)) }, lp())
+            cur.addView(body("تظهر لك معاينة لكيبورد حقيقي تمدّه وتحرّكه بإصبعك أو بالأسهم، ثم تضغط «تأكيد» ليُطبَّق. أو استعمل المنزلقات أدناه والتغيير فوري."))
+            cur.addView(subhead("الارتفاع"))
             slider("ارتفاع المفاتيح على التابلت", "height", 40, 76, 56, " dp")
             slider("ارتفاع المفاتيح على الهاتف", "height_p", 34, 60, 44, " dp")
+            cur.addView(subhead("العرض والموضع"))
             slider("عرض الكيبورد", "width", 50, 100, 100, "%")
             slider("موضع الكيبورد (0 يسار … 100 يمين)", "hpos", 0, 100, 50, "")
             slider("رفع الكيبورد عن الحافة السفلية", "bpad", 0, 48, 0, " dp")
+            cur.addView(subhead("خيارات إضافية"))
             sw("كيبورد منقسم (مناسب للتابلت)", "split", false)
             slider("عرض الفراغ الأوسط", "splitgap", 10, 40, 20, "%")
             sw("قلب أماكن مفاتيح الحذف والإدخال", "flip", false)
@@ -526,6 +588,21 @@ class MainActivity : AppCompatActivity() {
             sw("صف الأرقام في الوضع الأفقي على الهاتف", "numbers_l", false)
             cur.addView(btn("تطبيق التوصية لهذه الشاشة") { applyScreenRecommendation() }, lp())
             cur.addView(body("لرؤية أثر الإعدادات الأفقية أدر الجهاز أفقياً؛ تتحدث المعاينة في الأعلى تلقائياً."))
+        }
+
+        section("ألوان مخصصة", "🖌", false) {
+            cur.addView(body("اختر أي لون، أو اضغط «افتراضي» للرجوع إلى لون الثيم."))
+            colorRow("لون المفاتيح", "c_key")
+            colorRow("لون مفاتيح الوظائف", "c_func")
+            colorRow("لون الخلفية", "c_bg")
+            colorRow("لون التمييز", "c_accent")
+            colorRow("لون النص", "c_text")
+        }
+
+        section("الخلفية", "🖼", false) {
+            sw("خلفية مختلفة للكتابة المعكوسة (تتغير عند الضغط على زر معكوس)", "bgsplit", false)
+            bgSection("خلفية الكتابة العادية (وهي الخلفية الوحيدة إن لم تفعّل الخيار أعلاه)", "", false)
+            bgSection("خلفية الكتابة المعكوسة", "_r", true)
         }
 
         section("التخطيطات والأرقام", "⌨", false) {
@@ -564,7 +641,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         section("الأدوات ووضع الكاتب ☕", "🧰", false) {
-            cur.addView(body("زر 🧰 في الشريط العلوي يفتح: الحاسبة، وضع الكاتب ☕، التاريخ الميلادي والهجري، الوقت، تراجع وإعادة، تغيير حالة الأحرف، ووضع اليد الواحدة."))
+            cur.addView(body("زر الأدوات في الشريط العلوي يفتح شبكة أيقونات: الحاسبة، وضع الكاتب، الوقت والتاريخ (ساعة حيّة)، تراجع وإعادة، تغيير حالة الأحرف، تحويل النص المحدّد إلى حروف متصلة، تحويل الأرقام المحدّدة (لاتيني/عربي/فارسي)، اليد الواحدة (يمين/يسار/كلتا اليدين وتعرض حالتها الحالية)، حجم الكيبورد، الوضع الليلي، تشغيل الاقتراحات، والإعدادات."))
             cur.addView(body("وضع الكاتب يضيف شريطاً لكتابة الروايات والنصوص: علامات اقتباس وأقواس تُفتح وتُغلق بضغطتين، شرطة وحذف وفاصلة وفقرة ومسافة بادئة وحوار، مع عدّاد كلمات وأحرف."))
             sw("تفعيل وضع الكاتب ☕ عند التشغيل", "writer", false)
         }
@@ -675,6 +752,12 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(ctx, "تم النسخ", Toast.LENGTH_SHORT).show()
             }, lp())
             cur.addView(body("يظهر الناتج هنا مبعثراً لأن هذا التطبيق يدعم العربية؛ الغرض منه اللصق في التطبيقات التي لا تدعمها."))
+        }
+
+        section("عن التطبيق", "ℹ", false) {
+            cur.addView(body("كيبورد عربي محوّل — الإصدار 6.0"))
+            cur.addView(body("الجديد: شاشة تعديل الحجم بالسحب، معرض ثيمات بأكثر من 35 ثيماً، أيقونات أدوات مرسومة، ساعة حيّة، زر يد واحدة يعرض حالته، قاموس أكبر بكثير بالعربية والإنجليزية مع تنبؤ بالكلمة التالية وتصحيح للأخطاء، وأدوات جديدة لتحويل النص المحدّد والأرقام."))
+            cur.addView(body("الخصوصية: كل ما يتعلمه الكيبورد يبقى على جهازك فقط."))
         }
 
         section("أنماط الحجم الجاهزة وإعادة الضبط", "♻", false) {

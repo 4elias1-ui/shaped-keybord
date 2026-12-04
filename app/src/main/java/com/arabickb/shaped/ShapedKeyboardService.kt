@@ -33,7 +33,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private var writer = false              // وضع الكاتب ☕
     private var rawField = false
     private var lastStamp = -1L
-    private var panelMode = 0               // 0 كيبورد، 1 إيموجي، 2 حافظة، 3 أدوات، 4 حاسبة
+    private var panelMode = 0               // 0 كيبورد، 1 إيموجي، 2 حافظة، 3 أدوات، 4 حاسبة، 5 الوقت والتاريخ
     private lateinit var prefs: SharedPreferences
     private lateinit var cfg: KbConfig
     private lateinit var pal: Palette
@@ -43,9 +43,9 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private lateinit var chipMode: TextView
     private lateinit var actionPill: TextView
     private lateinit var lamp: LampButton
-    private lateinit var btnEmoji: TextView
-    private lateinit var btnClip: TextView
-    private lateinit var btnTools: TextView
+    private lateinit var btnEmoji: IconView
+    private lateinit var btnClip: IconView
+    private lateinit var btnTools: IconView
     private lateinit var btnEn: TextView
     private lateinit var btnAr: TextView
     private lateinit var suggestRow: LinearLayout
@@ -58,6 +58,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private var clipPanel: ClipPanel? = null
     private var toolsPanel: ToolsPanel? = null
     private var calcPanel: CalcPanel? = null
+    private var clockPanel: ClockPanel? = null
 
     private val clips = ArrayList<String>()
     private val pins = ArrayList<String>()
@@ -77,7 +78,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     override fun onCreate() {
         super.onCreate()
         prefs = getSharedPreferences("kb", Context.MODE_PRIVATE)
-        suggester = Suggester(prefs)
+        suggester = Suggester(prefs, this).also { it.warmUp() }
         loadLists()
         clipMgr = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipMgr?.addPrimaryClipChangedListener(clipListener)
@@ -137,6 +138,15 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
     }
 
+    /** زر أيقونة مرسومة للشريط العلوي (بدل الإيموجي النصية). */
+    private fun iconBtn(ic: Ic, onClick: () -> Unit): IconView = IconView(this).apply {
+        icon = ic
+        tint = pal.text
+        iconScale = if (cfg.phone || cfg.compactTop) 0.62f else 0.68f
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+    }
+
     private fun pill(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
         textSize = 14f
@@ -170,7 +180,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             background = bg(withA(pal.key, 210), 22)
             setPadding(dp(4f), 0, dp(4f), 0)
         }
-        strip.addView(icon("⚙", 1f, ts) {
+        strip.addView(iconBtn(Ic.GEAR) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
 
@@ -191,14 +201,14 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         }
         strip.addView(lamp)
 
-        btnEmoji = icon("😊", 1f, ts) { showPanel(if (panelMode == 1) 0 else 1) }
+        btnEmoji = iconBtn(Ic.EMOJI) { showPanel(if (panelMode == 1) 0 else 1) }
         strip.addView(btnEmoji)
-        btnClip = icon("📋", 1f, ts) { showPanel(if (panelMode == 2) 0 else 2) }
+        btnClip = iconBtn(Ic.CLIPBOARD) { showPanel(if (panelMode == 2) 0 else 2) }
         strip.addView(btnClip)
-        btnTools = icon("🧰", 1f, ts) { showPanel(if (panelMode == 3 || panelMode == 4) 0 else 3) }
+        btnTools = iconBtn(Ic.TOOLBOX) { showPanel(if (panelMode == 3 || panelMode == 4 || panelMode == 5) 0 else 3) }
         strip.addView(btnTools)
 
-        strip.addView(icon("🌐", 1f, ts) {
+        strip.addView(iconBtn(Ic.GLOBE) {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
         btnEn = icon("En", 1f, if (ph) 15f else 16f) { showPanel(0); keyboard.showLanguage(true) }
@@ -338,6 +348,10 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         calc.visibility = View.GONE
         content.addView(calc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         calcPanel = calc
+        val clock = ClockPanel(this, pal, { digitStyle() }, { k -> insertDate(k) }, { showPanel(3) })
+        clock.visibility = View.GONE
+        content.addView(clock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        clockPanel = clock
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.heightPx()))
 
         updateUi()
@@ -351,7 +365,9 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         clipPanel?.visibility = if (mode == 2) View.VISIBLE else View.GONE
         toolsPanel?.visibility = if (mode == 3) View.VISIBLE else View.GONE
         calcPanel?.visibility = if (mode == 4) View.VISIBLE else View.GONE
+        clockPanel?.visibility = if (mode == 5) View.VISIBLE else View.GONE
         if (mode == 2) refreshPanels()
+        if (mode == 3) toolsPanel?.refresh()
         updateUi()
     }
 
@@ -360,13 +376,18 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         tv.background = if (on) bg(pal.accent, 17) else null
     }
 
+    private fun markIcon(v: IconView, on: Boolean) {
+        v.tint = if (on) pal.onAccent else pal.text
+        v.background = if (on) bg(pal.accent, 17) else null
+    }
+
     override fun onLayerChanged() { updateUi() }
 
     private fun updateUi() {
         lamp.setLit(converting)
-        mark(btnEmoji, panelMode == 1)
-        mark(btnClip, panelMode == 2)
-        mark(btnTools, panelMode == 3 || panelMode == 4)
+        markIcon(btnEmoji, panelMode == 1)
+        markIcon(btnClip, panelMode == 2)
+        markIcon(btnTools, panelMode == 3 || panelMode == 4 || panelMode == 5)
         mark(btnEn, panelMode == 0 && keyboard.isEnglish())
         mark(btnAr, panelMode == 0 && !keyboard.isEnglish())
         chipMode.text = if (deferred) "دفعة" else "مباشر"
@@ -400,7 +421,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         pairOpen.fill(false)
         // إن غيّر المستخدم الإعدادات نعيد بناء الواجهة
         if (prefs.getLong("stamp", 0L) != lastStamp) {
-            suggester = Suggester(prefs)
+            suggester = Suggester(prefs, this).also { it.warmUp() }
             setInputView(onCreateInputView())
         }
         val cls = info.inputType and EditorInfo.TYPE_MASK_CLASS
@@ -534,6 +555,12 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
                 if (prev.isNotEmpty() || (bt.isNotEmpty() && bt.last().isWhitespace())) {
                     val p = if (prev.isNotEmpty()) prev else wordAtEnd(bt.trimEnd())
                     if (p.isNotEmpty()) for (s in suggester.nextWords(p, sugViews.size)) items.add(Sug(s, false))
+                }
+                // بداية حقل أو جملة: كلمات افتتاحية شائعة
+                val tt = bt.trimEnd()
+                val atStart = bt.isEmpty() || bt.endsWith("\n") || (bt.last().isWhitespace() && tt.isNotEmpty() && tt.last() in ".!?؟")
+                if (items.isEmpty() && atStart) {
+                    for (s in suggester.starters(keyboard.isEnglish(), sugViews.size)) items.add(Sug(s, false))
                 }
             }
         }
@@ -844,6 +871,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
                 java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd").format(h) + " هـ"
             }
             2 -> java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+            3 -> java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd  HH:mm"))
             else -> {
                 val dow = today.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("ar"))
                 dow + " " + today.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd"))
@@ -874,21 +902,133 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
 
     override fun redo() { menu(android.R.id.redo) }
 
-    /** يد واحدة: كامل العرض ← يمين (70%) ← يسار (70%) ← كامل العرض. */
-    override fun oneHand() {
-        val wk = if (cfg.landscape) "width_l" else "width"
-        val hk = if (cfg.landscape) "hpos_l" else "hpos"
-        val full = if (cfg.landscape && cfg.phone) 80 else 100
-        val w = prefs.getInt(wk, full)
-        val h = prefs.getInt(hk, 50)
-        val e = prefs.edit()
-        val msg: String
-        if (w >= full) { e.putInt(wk, 55).putInt(hk, 100); msg = "يد واحدة: يمين" }
-        else if (h >= 100) { e.putInt(wk, 55).putInt(hk, 0); msg = "يد واحدة: يسار" }
-        else { e.putInt(wk, full).putInt(hk, 50); msg = "العرض الكامل" }
-        e.putLong("stamp", System.currentTimeMillis()).apply()
-        toast(msg)
+    private fun rebuildKeyboardView() {
+        prefs.edit().putLong("stamp", System.currentTimeMillis()).apply()
         setInputView(onCreateInputView())
+    }
+
+    /** حالة اليد الواحدة من الإعدادات المحفوظة: 0 كلتا اليدين، 1 يمين، 2 يسار، 3 عرض مخصص. */
+    override fun oneHandMode(): Int {
+        val land = cfg.landscape
+        val full = if (land && cfg.phone) 80 else 100
+        val w = prefs.getInt(if (land) "width_l" else "width", full)
+        val h = prefs.getInt(if (land) "hpos_l" else "hpos", 50)
+        return when {
+            w >= full -> 0
+            h >= 100 -> 1
+            h <= 0 -> 2
+            else -> 3
+        }
+    }
+
+    /**
+     * يد واحدة: كلتا اليدين ← يمين ← يسار ← كلتا اليدين.
+     * عند الدخول إلى وضع اليد الواحدة يُحفظ عرضك وموضعك السابقان، ويُستعادان عند العودة.
+     */
+    override fun oneHand() {
+        val land = cfg.landscape
+        val full = if (land && cfg.phone) 80 else 100
+        val wk = if (land) "width_l" else "width"
+        val hk = if (land) "hpos_l" else "hpos"
+        val saveW = if (land) "oh_w_l" else "oh_w"
+        val saveH = if (land) "oh_h_l" else "oh_h"
+        val e = prefs.edit()
+        when (oneHandMode()) {
+            1 -> e.putInt(wk, ONE_HAND_WIDTH).putInt(hk, 0)
+            2 -> {
+                var w = prefs.getInt(saveW, full)
+                var h = prefs.getInt(saveH, 50)
+                if (w < full && (h >= 100 || h <= 0)) { w = full; h = 50 }
+                e.putInt(wk, w).putInt(hk, h)
+            }
+            else -> {
+                e.putInt(saveW, prefs.getInt(wk, full)).putInt(saveH, prefs.getInt(hk, 50))
+                e.putInt(wk, ONE_HAND_WIDTH).putInt(hk, 100)
+            }
+        }
+        e.putLong("stamp", System.currentTimeMillis()).apply()
+        toast(
+            when (oneHandMode()) {
+                1 -> "يد واحدة: يمين"
+                2 -> "يد واحدة: يسار"
+                3 -> "عرض مخصص"
+                else -> "كلتا اليدين"
+            },
+        )
+        setInputView(onCreateInputView())
+    }
+
+    override fun openClock() { showPanel(5) }
+
+    override fun openResize() {
+        startActivity(Intent(this, ResizeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun isNight(): Boolean = cfg.night
+
+    override fun toggleNight() {
+        prefs.edit().putInt("theme", if (cfg.night) 1 else 2).apply()
+        toast(if (cfg.night) "الوضع النهاري" else "الوضع الليلي")
+        rebuildKeyboardView()
+    }
+
+    override fun isSuggestOn(): Boolean = cfg.suggest
+
+    override fun toggleSuggest() {
+        prefs.edit().putBoolean("suggest", !cfg.suggest).apply()
+        toast(if (cfg.suggest) "تم إيقاف الاقتراحات" else "تم تفعيل الاقتراحات")
+        rebuildKeyboardView()
+    }
+
+    /** يحوّل النص المحدّد في الحقل إلى حروف عربية متصلة (نفس تحويل الكتابة المعكوسة). */
+    override fun convertSelection() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        if (sel.isNullOrEmpty()) {
+            toast("حدّد نصاً عربياً أولاً")
+            return
+        }
+        ic.commitText(shapeFor(sel), 1)
+        resetSegment()
+        updateUi()
+    }
+
+    /** يدوّر أرقام النص المحدّد: لاتيني ← عربي ← فارسي ← لاتيني. */
+    override fun convertDigits() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        if (sel.isNullOrEmpty()) {
+            toast("حدّد نصاً يحوي أرقاماً أولاً")
+            return
+        }
+        val hasLat = sel.any { it in '0'..'9' }
+        val hasAr = sel.any { it in '\u0660'..'\u0669' }
+        val hasFa = sel.any { it in '\u06F0'..'\u06F9' }
+        if (!hasLat && !hasAr && !hasFa) {
+            toast("لا توجد أرقام في النص المحدّد")
+            return
+        }
+        val target = if (hasLat) 1 else if (hasAr) 2 else 0
+        val sb = StringBuilder()
+        for (ch in sel) {
+            val d = when (ch) {
+                in '0'..'9' -> ch - '0'
+                in '\u0660'..'\u0669' -> ch - '\u0660'
+                in '\u06F0'..'\u06F9' -> ch - '\u06F0'
+                else -> -1
+            }
+            if (d < 0) sb.append(ch)
+            else sb.append(
+                when (target) {
+                    1 -> '\u0660' + d
+                    2 -> '\u06F0' + d
+                    else -> '0' + d
+                },
+            )
+        }
+        ic.commitText(sb.toString(), 1)
+        resetSegment()
+        updateUi()
     }
 
     override fun openSettings() {
@@ -915,5 +1055,9 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         val t = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()
         writerCounter.text = if (t == null) "كلمات: —"
         else "كلمات ${t.trim().split(Regex("\\s+")).count { it.isNotEmpty() }} · أحرف ${t.length}"
+    }
+
+    companion object {
+        private const val ONE_HAND_WIDTH = 55
     }
 }

@@ -13,6 +13,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ResizeActivity"
+            android:exported="false"
+            android:label="تعديل حجم الكيبورد"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <service
             android:name=".ShapedKeyboardService"
             android:exported="true"

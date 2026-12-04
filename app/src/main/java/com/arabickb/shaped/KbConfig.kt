@@ -7,7 +7,7 @@ import android.graphics.Color
 import kotlin.math.sqrt
 
 /** كل إعدادات الكيبورد تُقرأ من هنا (من SharedPreferences). */
-class KbConfig(
+data class KbConfig(
     val themeMode: Int,      // 0 نظام، 1 فاتح، 2 داكن، 3 أسود AMOLED
     val accent: Int,
     val radius: Float,
@@ -76,21 +76,25 @@ class KbConfig(
             return top + (if (prow) (if (phone) 28f else 34f) else 0f) + (if (writer) 36f else 0f)
         }
 
-        fun load(p: SharedPreferences, ctx: Context): KbConfig {
-            val mode = p.getInt("theme", 0)
+        /** ov: قيم مؤقتة تتجاوز المحفوظ (تُستعمل في شاشة تعديل الحجم لمعاينة النتيجة الفعلية دون حفظ). */
+        fun load(p: SharedPreferences, ctx: Context, ov: Map<String, Int>? = null): KbConfig {
+            fun gi(k: String, d: Int): Int = ov?.get(k) ?: p.getInt(k, d)
+            fun gb(k: String, d: Boolean): Boolean = if (ov != null && ov.containsKey(k)) ov[k] == 1 else p.getBoolean(k, d)
+            fun has(k: String): Boolean = (ov != null && ov.containsKey(k)) || p.contains(k)
+            val mode = gi("theme", 0)
             val phone = Screen.isPhone(ctx)
             val landscape = Screen.isLandscape(ctx)
             val screenH = Screen.heightDp(ctx).coerceAtLeast(240)
             val compactTop = landscape && Screen.widthDp(ctx) >= 560
-            val gapDp = p.getInt("gap", if (phone) 4 else 6)
-            val suggestOn = p.getBoolean("suggest", true)
-            val prowOn = p.getBoolean("prow", !phone)
-            val writerOn = p.getBoolean("writer", false)
-            val bpad = p.getInt("bpad", 0)
-            val userKey = (if (phone) p.getInt("height_p", 44) else p.getInt("height", 56)).toFloat()
+            val gapDp = gi("gap", if (phone) 4 else 6)
+            val suggestOn = gb("suggest", true)
+            val prowOn = gb("prow", !phone)
+            val writerOn = gb("writer", false)
+            val bpad = gi("bpad", 0)
+            val userKey = (if (phone) gi("height_p", 44) else gi("height", 56)).toFloat()
             // التكيّف التلقائي: لا يتجاوز الكيبورد نسبة معيّنة من ارتفاع الشاشة (يحلّ مشكلة الوضع الأفقي)
-            val fit = p.getBoolean("autofit", true)
-            val maxPct = if (landscape) p.getInt("maxh_l", 50) else p.getInt("maxh_p", 50)
+            val fit = gb("autofit", true)
+            val maxPct = if (landscape) gi("maxh_l", 50) else gi("maxh_p", 50)
             val overhead = overheadDp(phone, compactTop, suggestOn, prowOn, writerOn)
             val inner = 16f + 4 * gapDp
             var keyH = userKey
@@ -108,53 +112,53 @@ class KbConfig(
             }
             return KbConfig(
                 themeMode = mode,
-                accent = p.getInt("accent", 5),
-                radius = p.getInt("radius", 10).toFloat(),
+                accent = gi("accent", 5),
+                radius = gi("radius", 10).toFloat(),
                 gap = gapDp.toFloat(),
                 keyHeight = keyH,
-                fontScale = p.getInt("font", 100) / 100f,
-                widthPct = if (landscape) p.getInt("width_l", if (phone) 80 else 100) else p.getInt("width", 100),
-                hPos = if (landscape) p.getInt("hpos_l", 50) else if (p.contains("hpos")) p.getInt("hpos", 50) else when (p.getInt("align", 1)) { 0 -> 0; 2 -> 100; else -> 50 },
+                fontScale = gi("font", 100) / 100f,
+                widthPct = if (landscape) gi("width_l", if (phone) 80 else 100) else gi("width", 100),
+                hPos = if (landscape) gi("hpos_l", 50) else if (has("hpos")) gi("hpos", 50) else when (gi("align", 1)) { 0 -> 0; 2 -> 100; else -> 50 },
                 bottomPad = bpad,
-                numbers = if (landscape && phone) p.getBoolean("numbers_l", false) else p.getBoolean("numbers", true),
-                hints = p.getBoolean("hints", true),
-                flip = p.getBoolean("flip", false),
-                haptic = p.getBoolean("haptic", true),
-                sound = p.getBoolean("sound", false),
-                longPressMs = p.getInt("longms", 350),
-                repeatMs = p.getInt("repeatms", 45),
-                swipeSpace = p.getBoolean("swipe", true),
-                doubleSpace = p.getBoolean("dspace", true),
-                edge = p.getBoolean("edge", true),
-                preview = p.getBoolean("preview", true),
-                digits = p.getInt("digits", 3),
-                funcRound = p.getBoolean("fround", true),
-                bgMode = p.getInt("bgmode", 0),
-                bgGrad = p.getInt("bggrad", 0),
-                bgDim = p.getInt("bgdim", 30),
-                bgSplit = p.getBoolean("bgsplit", false),
-                bgModeR = p.getInt("bgmode_r", 0),
-                bgGradR = p.getInt("bggrad_r", 0),
-                bgDimR = p.getInt("bgdim_r", 30),
-                keyAlpha = p.getInt("keyalpha", 100),
+                numbers = if (landscape && phone) gb("numbers_l", false) else gb("numbers", true),
+                hints = gb("hints", true),
+                flip = gb("flip", false),
+                haptic = gb("haptic", true),
+                sound = gb("sound", false),
+                longPressMs = gi("longms", 350),
+                repeatMs = gi("repeatms", 45),
+                swipeSpace = gb("swipe", true),
+                doubleSpace = gb("dspace", true),
+                edge = gb("edge", true),
+                preview = gb("preview", true),
+                digits = gi("digits", 3),
+                funcRound = gb("fround", true),
+                bgMode = gi("bgmode", 0),
+                bgGrad = gi("bggrad", 0),
+                bgDim = gi("bgdim", 30),
+                bgSplit = gb("bgsplit", false),
+                bgModeR = gi("bgmode_r", 0),
+                bgGradR = gi("bggrad_r", 0),
+                bgDimR = gi("bgdim_r", 30),
+                keyAlpha = gi("keyalpha", 100),
                 previewRow = prowOn,
-                split = p.getBoolean("split", false),
-                splitGap = p.getInt("splitgap", 20),
-                wrapLen = p.getInt("wrap", 0),
+                split = gb("split", false),
+                splitGap = gi("splitgap", 20),
+                wrapLen = gi("wrap", 0),
                 suggest = suggestOn,
-                autoFix = p.getBoolean("autofix", true),
+                autoFix = gb("autofix", true),
                 cKey = opt(p, "c_key"),
                 cFunc = opt(p, "c_func"),
                 cBg = opt(p, "c_bg"),
                 cAccent = opt(p, "c_accent"),
                 cText = opt(p, "c_text"),
                 phone = phone,
-                keyStyle = p.getInt("kstyle", 0),
-                arLayout = p.getInt("arlayout", 0),
-                enLayout = p.getInt("enlayout", 0),
-                vibMs = p.getInt("vibms", 14),
-                boldKeys = p.getBoolean("bold", false),
-                autoCap = p.getBoolean("autocap", true),
+                keyStyle = gi("kstyle", 0),
+                arLayout = gi("arlayout", 0),
+                enLayout = gi("enlayout", 0),
+                vibMs = gi("vibms", 14),
+                boldKeys = gb("bold", false),
+                autoCap = gb("autocap", true),
                 landscape = landscape,
                 compactTop = compactTop,
                 screenHdp = screenH,
@@ -166,7 +170,7 @@ class KbConfig(
 }
 
 object Backgrounds {
-    val NAMES = listOf("غروب", "محيط", "غابة", "ليل", "وردي", "ثلجي")
+    val NAMES = listOf("غروب", "محيط", "غابة", "ليل", "وردي", "ثلجي", "شفق", "فجر", "أرجوان", "ذهب", "نعناع", "فحم", "سماء", "كرز")
     val GRADS: Array<IntArray> = arrayOf(
         intArrayOf(0xFF3A1C71.toInt(), 0xFFD76D77.toInt(), 0xFFFFAF7B.toInt()),
         intArrayOf(0xFF0F2027.toInt(), 0xFF2C5364.toInt()),
@@ -174,6 +178,14 @@ object Backgrounds {
         intArrayOf(0xFF0F0C29.toInt(), 0xFF302B63.toInt(), 0xFF24243E.toInt()),
         intArrayOf(0xFFFF9A9E.toInt(), 0xFFFAD0C4.toInt()),
         intArrayOf(0xFFE0EAFC.toInt(), 0xFFCFDEF3.toInt()),
+        intArrayOf(0xFF1D2B64.toInt(), 0xFFF8CDDA.toInt()),
+        intArrayOf(0xFF2C3E50.toInt(), 0xFFFD746C.toInt()),
+        intArrayOf(0xFF41295A.toInt(), 0xFF2F0743.toInt()),
+        intArrayOf(0xFF5C4400.toInt(), 0xFFC9A227.toInt()),
+        intArrayOf(0xFF11998E.toInt(), 0xFF38EF7D.toInt()),
+        intArrayOf(0xFF232526.toInt(), 0xFF414345.toInt()),
+        intArrayOf(0xFF2193B0.toInt(), 0xFF6DD5ED.toInt()),
+        intArrayOf(0xFF3B0A1E.toInt(), 0xFFE94057.toInt()),
     )
 }
 

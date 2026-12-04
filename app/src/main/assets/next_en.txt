@@ -1,0 +1,67 @@
+# word: likely next words
+i: am have will think want need love can don't was
+i'm: not going so sure sorry
+you: are can have know want need
+we: are can have need will
+they: are have will can
+it: is was will can
+is: it a the not that
+are: you we they there
+the: best same first most only
+a: lot little few good bit
+of: course the a
+to: be the do get have see
+in: the a my
+on: the my a
+for: the a you me
+with: you the me a
+and: then the i
+but: i the it
+thank: you
+thanks: for a so
+please: let can send tell
+good: morning evening night luck job
+happy: birthday new holiday
+see: you
+you: later soon too
+how: are is do can
+are: you
+what: is are do time about
+where: are is do
+when: will do is
+why: are is do
+can: you i we
+could: you i we
+would: you like be
+do: you not it
+don't: know worry think have
+let: me us
+me: know
+know: what how that
+want: to a
+need: to a
+going: to
+have: a to been
+had: a to
+will: be you
+be: able careful
+sorry: for about
+hello: how there
+hi: there how
+hey: there how
+good morning: everyone
+take: care a
+nice: to
+looking: forward
+forward: to
+as: soon
+soon: as
+no: problem worries
+not: sure really
+sure: thing
+of course: not
+right: now
+now: i
+see you: later soon
+have a: great nice good
+let me: know see

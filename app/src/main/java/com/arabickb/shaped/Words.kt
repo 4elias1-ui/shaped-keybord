@@ -1,6 +1,8 @@
 package com.arabickb.shaped
 
+import android.content.Context
 import android.content.SharedPreferences
+import kotlin.math.abs
 
 object Words {
     /** أدوات ووظائف وضمائر. */
@@ -79,11 +81,46 @@ object Words {
         "اولا" to "أولا", "اخر" to "آخر", "ادري" to "أدري", "اعرف" to "أعرف", "اقدر" to "أقدر", "استطيع" to "أستطيع",
         "انت" to "أنت", "انتم" to "أنتم", "اول" to "أول", "اصدقاء" to "أصدقاء", "اصدقائي" to "أصدقائي",
         "شئ" to "شيء", "شيئ" to "شيء", "مائة" to "مئة", "هذى" to "هذه",
+        "اظن" to "أظن", "اعتقد" to "أعتقد", "احتاج" to "أحتاج", "اتمنى" to "أتمنى", "ارجو" to "أرجو", "اقول" to "أقول",
+        "احس" to "أحس", "اشعر" to "أشعر", "اشوف" to "أشوف", "ابغى" to "أبغى",
+        "ابراهيم" to "إبراهيم", "اسماعيل" to "إسماعيل", "اسراء" to "إسراء", "الاسلام" to "الإسلام", "اسلامي" to "إسلامي",
+        "الامارات" to "الإمارات", "الاردن" to "الأردن", "الازهر" to "الأزهر", "الاحد" to "الأحد", "الاثنين" to "الاثنين",
+        "الاربعاء" to "الأربعاء", "الاول" to "الأول", "الاخير" to "الأخير", "الاخ" to "الأخ", "الام" to "الأم", "الاب" to "الأب",
+        "الانترنت" to "الإنترنت", "الانسان" to "الإنسان", "الامر" to "الأمر", "الاسرة" to "الأسرة", "الاهل" to "الأهل",
+        "الاصدقاء" to "الأصدقاء", "الاستاذ" to "الأستاذ", "الاجابة" to "الإجابة", "الاجازة" to "الإجازة", "الادارة" to "الإدارة",
+        "الاعدادات" to "الإعدادات", "الاشعارات" to "الإشعارات", "الاسئلة" to "الأسئلة", "الاسم" to "الاسم",
+        "اللغه" to "اللغة", "العربيه" to "العربية", "الانجليزيه" to "الإنجليزية", "الجامعه" to "الجامعة", "المدرسه" to "المدرسة",
+        "الحمدلله" to "الحمد لله", "الحمدالله" to "الحمد لله", "سبحانالله" to "سبحان الله", "جزاكالله" to "جزاك الله",
+        "انشاءالله" to "إن شاء الله", "ان" to "ان", "لاأعرف" to "لا أعرف", "ياربي" to "يا ربي", "يارب" to "يا رب",
+        "مرحبآ" to "مرحبا", "شكرآ" to "شكرا", "اهلآ" to "أهلا", "عفوآ" to "عفوا", "جدآ" to "جدا", "ايضآ" to "أيضا",
     )
+
+    /** أخطاء إملائية شائعة في الإنجليزية (تُطابَق بالأحرف الصغيرة وتُحفظ حالة الأحرف الكبيرة). */
+    val FIX_EN: Map<String, String> = mapOf(
+        "teh" to "the", "adn" to "and", "taht" to "that", "thier" to "their", "wich" to "which", "waht" to "what",
+        "becuase" to "because", "becasue" to "because", "beacuse" to "because", "recieve" to "receive", "recieved" to "received",
+        "beleive" to "believe", "belive" to "believe", "freind" to "friend", "freinds" to "friends", "wierd" to "weird",
+        "definately" to "definitely", "definatly" to "definitely", "seperate" to "separate", "occured" to "occurred",
+        "untill" to "until", "tommorow" to "tomorrow", "tomorow" to "tomorrow", "tommorrow" to "tomorrow",
+        "goverment" to "government", "enviroment" to "environment", "accomodate" to "accommodate", "acheive" to "achieve",
+        "neccessary" to "necessary", "necesary" to "necessary", "truely" to "truly", "writting" to "writing", "wich" to "which",
+        "alot" to "a lot", "thankyou" to "thank you", "thx" to "thanks", "pls" to "please", "plz" to "please",
+        "dont" to "don't", "cant" to "can't", "wont" to "won't", "isnt" to "isn't", "doesnt" to "doesn't", "didnt" to "didn't",
+        "wasnt" to "wasn't", "arent" to "aren't", "couldnt" to "couldn't", "wouldnt" to "wouldn't", "shouldnt" to "shouldn't",
+        "havent" to "haven't", "hasnt" to "hasn't", "werent" to "weren't", "hadnt" to "hadn't",
+        "im" to "I'm", "ive" to "I've", "youre" to "you're", "theyre" to "they're", "thats" to "that's", "whats" to "what's",
+        "theres" to "there's", "lets" to "let's", "i" to "I",
+    )
+
+    val AR_STARTERS: List<String> = listOf("السلام", "مرحبا", "كيف", "هل", "أنا", "شكرا", "ما", "لا")
+    val EN_STARTERS: List<String> = listOf("I", "Hello", "Hi", "How", "Thanks", "The", "Can", "What")
 }
 
-/** اقتراح الكلمات: قاموس مضمّن + قاموس شخصي + ما يتعلمه الكيبورد من كتابتك (يُحفظ على الجهاز فقط). */
-class Suggester(private val prefs: SharedPreferences) {
+/**
+ * اقتراح الكلمات: قاموس مضمّن (ملفات assets) + قاموس شخصي + ما يتعلمه الكيبورد من كتابتك (يُحفظ على الجهاز فقط).
+ * ctx اختياري: بدونه يُستعمل القاموس الصغير المضمّن في Words فقط (كما في شاشة الإعدادات).
+ */
+class Suggester(private val prefs: SharedPreferences, private val ctx: Context? = null) {
     private val learned = LinkedHashMap<String, Int>()
     private val personal = LinkedHashSet<String>()
     private val noFix = HashSet<String>()
@@ -119,8 +156,25 @@ class Suggester(private val prefs: SharedPreferences) {
         return sb.toString()
     }
 
-    private val arDict: List<Pair<String, String>> by lazy { Words.AR.map { Pair(norm(it), it) } }
-    private val enDict: List<Pair<String, String>> by lazy { Words.EN.map { Pair(norm(it), it) } }
+    /** يقرأ ملفاً نصياً من assets (كلمة في كل سطر، والأسطر التي تبدأ بـ # تُتجاهل). */
+    private fun readAsset(name: String): List<String> {
+        val c = ctx ?: return emptyList()
+        return try {
+            c.assets.open(name).bufferedReader(Charsets.UTF_8).useLines { seq ->
+                seq.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    // الكلمات الأكثر شيوعاً أولاً (ملف assets)، ثم القاموس الأساسي المضمّن
+    private val arDict: List<Pair<String, String>> by lazy {
+        (readAsset("words_ar.txt") + Words.AR).distinct().map { Pair(norm(it), it) }
+    }
+    private val enDict: List<Pair<String, String>> by lazy {
+        (readAsset("words_en.txt") + Words.EN).distinct().map { Pair(norm(it), it) }
+    }
     private val knownSet: HashSet<String> by lazy {
         val h = HashSet<String>()
         for (p in arDict) h.add(p.first)
@@ -128,16 +182,74 @@ class Suggester(private val prefs: SharedPreferences) {
         h
     }
 
+    /** تنبؤ الكلمة التالية المضمّن (ملفات next_ar.txt و next_en.txt بصيغة: كلمة: تالية1 تالية2 …). */
+    private val builtNext: HashMap<String, List<String>> by lazy {
+        val m = HashMap<String, List<String>>()
+        for (name in listOf("next_ar.txt", "next_en.txt")) {
+            for (line in readAsset(name)) {
+                val i = line.indexOf(':')
+                if (i <= 0) continue
+                val key = norm(line.substring(0, i).trim())
+                val vals = line.substring(i + 1).trim().split(" ").filter { it.isNotEmpty() }
+                if (key.isNotEmpty() && vals.isNotEmpty()) m[key] = ((m[key] ?: emptyList()) + vals).distinct()
+            }
+        }
+        m
+    }
+
     private val prefixes = listOf("وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ل", "ك")
+    private val arSuffixes = listOf("هما", "ها", "هم", "هن", "كم", "كن", "نا", "ني", "ون", "ين", "ان", "ات", "ة", "ه", "ك", "ي", "ا")
+    private val enSuffixes = listOf("es", "s", "ed", "d", "ing", "ly", "er", "est")
 
     fun isKnown(word: String): Boolean {
         val k = norm(word)
         if (k.isEmpty() || knownSet.contains(k)) return true
         for (w in learned.keys) if (norm(w) == k) return true
         for (w in personal) if (norm(w) == k) return true
-        // كلمة عليها سابقة (ال، و، ب …) وبقيتها معروفة
-        for (pf in prefixes) if (k.length > pf.length && k.startsWith(pf) && knownSet.contains(k.substring(pf.length))) return true
+        if (k.any { it.isDigit() }) return true
+        if (k[0].code in 0x0600..0x06FF) {
+            // كلمة عليها سابقة (ال، و، ب …) أو لاحقة (ها، هم، ات …) وبقيتها معروفة
+            for (pf in listOf("") + prefixes) {
+                if (!k.startsWith(pf) || k.length <= pf.length) continue
+                val rest = k.substring(pf.length)
+                if (pf.isNotEmpty() && knownSet.contains(rest)) return true
+                for (sf in arSuffixes) {
+                    if (rest.length > sf.length + 1 && rest.endsWith(sf) && knownSet.contains(rest.substring(0, rest.length - sf.length))) return true
+                }
+            }
+        } else {
+            for (sf in enSuffixes) {
+                if (k.length > sf.length + 2 && k.endsWith(sf) && knownSet.contains(k.substring(0, k.length - sf.length))) return true
+            }
+        }
         return false
+    }
+
+    /** المسافة بين كلمتين (إدراج/حذف/استبدال/تبديل حرفين متجاورين)؛ تتوقف مبكراً إن تجاوزت max. */
+    private fun osa(a: String, b: String, max: Int): Int {
+        val n = a.length
+        val m = b.length
+        if (abs(n - m) > max) return max + 1
+        var prev2 = IntArray(m + 1)
+        var prev = IntArray(m + 1) { it }
+        var cur = IntArray(m + 1)
+        for (i in 1..n) {
+            cur[0] = i
+            var rowMin = cur[0]
+            for (j in 1..m) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var v = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = minOf(v, prev2[j - 2] + 1)
+                cur[j] = v
+                if (v < rowMin) rowMin = v
+            }
+            if (rowMin > max) return max + 1
+            val t = prev2
+            prev2 = prev
+            prev = cur
+            cur = t
+        }
+        return prev[m]
     }
 
     fun suggest(prefix: String, n: Int): List<String> {
@@ -146,15 +258,23 @@ class Suggester(private val prefs: SharedPreferences) {
         if (p.isEmpty()) return emptyList()
         val out = ArrayList<String>()
         val seen = HashSet<String>()
-        fun add(w: String) {
+        val arabic = cl[0].code in 0x0600..0x06FF
+        // إن بدأ المستخدم بحرف كبير نُخرج الاقتراحات الإنجليزية بنفس الشكل
+        val capFirst = !arabic && cl[0].isUpperCase()
+        val allCaps = capFirst && cl.length > 1 && cl.all { !it.isLetter() || it.isUpperCase() }
+        fun fmt(w: String): String =
+            if (allCaps) w.uppercase() else if (capFirst) w.replaceFirstChar { it.uppercaseChar() } else w
+        fun add(w: String, format: Boolean) {
             val k = norm(w)
-            if (k != p && k.startsWith(p) && seen.add(k) && out.size < n) out.add(w)
+            if (k != p && k.startsWith(p) && seen.add(k) && out.size < n) out.add(if (format) fmt(w) else w)
         }
-        for (w in personal) add(w)
-        learned.entries.sortedByDescending { it.value }.forEach { add(it.key) }
-        val arabic = cl.isNotEmpty() && cl[0].code in 0x0600..0x06FF
+        for (w in personal) add(w, false)
+        learned.entries.sortedByDescending { it.value }.forEach { add(it.key, false) }
         val dict = if (arabic) arDict else enDict
-        for (e in dict) add(e.second)
+        for (e in dict) {
+            if (out.size >= n) break
+            add(e.second, true)
+        }
         if (arabic && out.size < n) {
             // كلمات بسوابق: (و، ف، ب، ل، ك، ال، وال، بال، لل…)
             for (pf in prefixes) {
@@ -180,24 +300,69 @@ class Suggester(private val prefs: SharedPreferences) {
                 }
             }
         }
+        if (out.isEmpty() && p.length >= 3 && !isKnown(cl)) {
+            // لا كلمة تبدأ بما كُتب: غالباً خطأ إملائي، فنقترح أقرب كلمات القاموس
+            val maxD = if (p.length >= 6) 2 else 1
+            val cands = ArrayList<Triple<Int, Int, String>>()
+            var idx = 0
+            for (e in dict) {
+                idx++
+                val k = e.first
+                if (k == p || k[0] != p[0] || abs(k.length - p.length) > maxD) continue
+                val d = osa(p, k, maxD)
+                if (d <= maxD) cands.add(Triple(d, idx, e.second))
+            }
+            cands.sortWith(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))
+            for (c in cands) {
+                if (out.size >= n) break
+                if (seen.add(norm(c.third))) out.add(fmt(c.third))
+            }
+        }
         return out
     }
 
-    /** الكلمات التي تلي عادةً الكلمة prev في كتابتك. */
+    /** الكلمات التي تلي عادةً الكلمة prev: أولاً من كتابتك، ثم من القاموس المضمّن. */
     fun nextWords(prev: String, n: Int): List<String> {
         val k = norm(prev)
         if (k.isEmpty()) return emptyList()
         val pre = k + "\u0001"
-        return bigrams.entries.filter { it.key.startsWith(pre) }
+        val out = ArrayList<String>()
+        val mine = bigrams.entries.filter { it.key.startsWith(pre) }
             .sortedByDescending { it.value }
             .map { it.key.substring(pre.length) }
-            .take(n)
+        for (w in mine) if (out.size < n && !out.contains(w)) out.add(w)
+        val built = builtNext[k]
+        if (built != null) for (w in built) if (out.size < n && !out.contains(w)) out.add(w)
+        return out
     }
+
+    /** يحمّل القواميس في خيط خلفي كي لا يتأخر أول اقتراح. */
+    fun warmUp() {
+        Thread {
+            try {
+                isKnown("ا")
+                builtNext.size
+            } catch (e: Exception) {
+                // لا شيء: التحميل سيتم عند أول استعمال
+            }
+        }.start()
+    }
+
+    /** كلمات افتتاحية شائعة لبداية الحقل أو الجملة. */
+    fun starters(english: Boolean, n: Int): List<String> =
+        (if (english) Words.EN_STARTERS else Words.AR_STARTERS).take(n)
 
     fun fix(word: String): String? {
         if (noFix.contains(word) || noFix.contains(norm(word))) return null
         val f = Words.FIX[word]
-        return if (f != null && f != word) f else null
+        if (f != null && f != word) return f
+        val e = Words.FIX_EN[word.lowercase()] ?: return null
+        val out = when {
+            word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> e.uppercase()
+            word[0].isUpperCase() -> e.replaceFirstChar { it.uppercaseChar() }
+            else -> e
+        }
+        return if (out != word) out else null
     }
 
     fun markNoFix(word: String) {
