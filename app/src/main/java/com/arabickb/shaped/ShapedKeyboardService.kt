@@ -50,6 +50,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private lateinit var btnAr: TextView
     private lateinit var suggestRow: LinearLayout
     private lateinit var writerBar: HorizontalScrollView
+    private lateinit var writerBar2: HorizontalScrollView
     private lateinit var writerCounter: TextView
     private val sugViews = ArrayList<TextView>()
     private lateinit var suggester: Suggester
@@ -68,6 +69,11 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
 
     private val pairOpen = BooleanArray(3)
     private var lastFix: Pair<String, String>? = null
+    private var spaceFromSuggestion = false  // المسافة التي أضفناها بعد اختيار اقتراح (لا تُحسب مسافة مزدوجة)
+    private var enterActionCode = 0          // نوع إجراء الحقل لأيقونة Enter
+    private var wCounterMode = 0             // وضع عدّاد الكاتب
+    private var wLastWords = -1
+    private var wSessionBase = -1
     private val uiHandler = Handler(Looper.getMainLooper())
     private val counterRunnable = Runnable { refreshCounter() }
 
@@ -239,38 +245,82 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         previewRow.addView(actionPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30f)))
 
         // ===== شريط الكاتب ☕ =====
-        val wbox = LinearLayout(this).apply {
+        fun wrow(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8f), 0, dp(8f), 0)
         }
-        writerCounter = TextView(this).apply {
-            textSize = 13f
-            setTextColor(pal.hint)
-            setPadding(dp(4f), 0, dp(10f), 0)
-        }
-        wbox.addView(writerCounter)
-        fun wchip(label: String, f: () -> Unit) {
+        val wbox = wrow()
+        val wbox2 = wrow()
+        fun wchipIn(box: LinearLayout, label: String, f: () -> Unit): TextView {
             val t = pill(label, f)
             t.setTextColor(pal.text)
             t.background = bg(withA(pal.func, 220), 15)
-            wbox.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30f)).apply { marginEnd = dp(5f) })
+            box.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30f)).apply { marginEnd = dp(5f) })
+            return t
         }
+        fun wchip(label: String, f: () -> Unit): TextView = wchipIn(wbox, label, f)
+        fun wsep() {
+            val v = View(this)
+            v.setBackgroundColor(withA(pal.hint, 90))
+            wbox.addView(v, LinearLayout.LayoutParams(dp(1f), dp(18f)).apply { marginStart = dp(2f); marginEnd = dp(7f) })
+        }
+        writerCounter = pill("") {
+            wCounterMode = (wCounterMode + 1) % 4
+            prefs.edit().putInt("w_cmode", wCounterMode).apply()
+            refreshCounter()
+        }
+        writerCounter.setTextColor(pal.onAccent)
+        writerCounter.background = bg(pal.accent, 15)
+        wbox.addView(writerCounter, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30f)).apply { marginEnd = dp(7f) })
         wchip("☕ ✕") { toggleWriter() }
+        wsep()
         wchip("« »") { writerPair(0) }
         wchip("“ ”") { writerPair(1) }
         wchip("( )") { writerPair(2) }
-        wchip("—") { onText("—") }
-        wchip("…") { onText("…") }
+        wchip("[ ]") { writerPair(3) }
+        wsep()
         wchip("،") { onText("،") }
         wchip("؛") { onText("؛") }
-        wchip("¶") { writerRaw("\n\n") }
-        wchip("⇥") { writerRaw("    ") }
-        wchip("حوار") { writerRaw("\n— ") }
+        wchip("؟") { onText("؟") }
+        wchip("!") { onText("!") }
+        wchip(":") { onText(":") }
+        wchip("…") { onText("…") }
+        wchip("—") { onText("—") }
+        wsep()
+        wchip("¶ فقرة") { writerRaw("\n\n") }
+        wchip("⇥ بادئة") { writerRaw("    ") }
+        wchip("حوار") { writerDialogue() }
+        wchip("* * *") { writerRaw("\n\n*  *  *\n\n") }
+        wsep()
+        wchip("↶") { undo() }
+        wchip("↷") { redo() }
+        wchip("◀") { moveCursor(KeyEvent.KEYCODE_DPAD_LEFT) }
+        wchip("▶") { moveCursor(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        wchip("⌫ جملة") { writerDeleteSentence() }
+        wchip("تشكيل") {
+            val on = writerBar2.visibility != View.VISIBLE
+            prefs.edit().putBoolean("w_row2", on).apply()
+            writerBar2.visibility = if (on) View.VISIBLE else View.GONE
+        }
         writerBar = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(wbox)
             visibility = if (writer) View.VISIBLE else View.GONE
+        }
+        // صف التشكيل (يُفتح من زر «تشكيل»)
+        val marks = listOf(
+            "ـَ" to "\u064E", "ـُ" to "\u064F", "ـِ" to "\u0650", "ـْ" to "\u0652", "ـّ" to "\u0651",
+            "ـً" to "\u064B", "ـٌ" to "\u064C", "ـٍ" to "\u064D", "ـٰ" to "\u0670", "ـٓ" to "\u0653",
+        )
+        for ((lbl, ch) in marks) wchipIn(wbox2, lbl) { onText(ch) }
+        wchipIn(wbox2, "ـ") { onText("\u0640") }
+        wchipIn(wbox2, "ء") { onText("ء") }
+        wchipIn(wbox2, "ّ+َ") { onText("\u0651\u064E") }
+        writerBar2 = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(wbox2)
+            visibility = if (writer && prefs.getBoolean("w_row2", false)) View.VISIBLE else View.GONE
         }
 
         // ===== شريط اقتراح الكلمات =====
@@ -315,6 +365,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             root.addView(top, LinearLayout.LayoutParams(match, wrap).apply { setMargins(dp(6f), dp(3f), dp(6f), dp(3f)) })
             root.addView(previewRow, LinearLayout.LayoutParams(match, wrap))
             root.addView(writerBar, LinearLayout.LayoutParams(match, dp(36f)))
+            root.addView(writerBar2, LinearLayout.LayoutParams(match, dp(36f)))
         } else {
             root.addView(
                 strip,
@@ -324,11 +375,12 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             )
             root.addView(previewRow, LinearLayout.LayoutParams(match, wrap))
             root.addView(writerBar, LinearLayout.LayoutParams(match, dp(36f)))
+            root.addView(writerBar2, LinearLayout.LayoutParams(match, dp(36f)))
             root.addView(suggestRow, LinearLayout.LayoutParams(match, wrap))
         }
 
         // ===== المحتوى: الكيبورد + اللوحات =====
-        keyboard = KeyboardView(this, cfg).apply { listener = this@ShapedKeyboardService }
+        keyboard = KeyboardView(this, cfg).apply { listener = this@ShapedKeyboardService; enterAction = enterActionCode }
         val content = FrameLayout(this)
         content.addView(keyboard, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val ep = EmojiPanel(this, pal, prefs) { e -> onText(e) }
@@ -398,6 +450,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         actionPill.background = bg(if (deferred) pal.accent else withA(pal.func, 220), 15)
         previewRow.visibility = if (cfg.previewRow || deferred) View.VISIBLE else View.GONE
         writerBar.visibility = if (writer) View.VISIBLE else View.GONE
+        writerBar2.visibility = if (writer && prefs.getBoolean("w_row2", false)) View.VISIBLE else View.GONE
         val empty = logical.isEmpty()
         preview.setTextColor(if (empty) pal.hint else pal.text)
         preview.text = when {
@@ -419,11 +472,17 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         resetSegment()
         lastFix = null
         pairOpen.fill(false)
+        spaceFromSuggestion = false
+        wLastWords = -1
+        wSessionBase = -1
+        wCounterMode = prefs.getInt("w_cmode", 0)
         // إن غيّر المستخدم الإعدادات نعيد بناء الواجهة
         if (prefs.getLong("stamp", 0L) != lastStamp) {
             suggester = Suggester(prefs, this).also { it.warmUp() }
             setInputView(onCreateInputView())
         }
+        enterActionCode = computeEnterAction(info)
+        keyboard.enterAction = enterActionCode
         val cls = info.inputType and EditorInfo.TYPE_MASK_CLASS
         val v = info.inputType and EditorInfo.TYPE_MASK_VARIATION
         val password = cls == EditorInfo.TYPE_CLASS_TEXT && (v == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
@@ -589,6 +648,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             suggester.learn(sg.text, if (sg.typed) 2 else 1)
             suggester.learnPair(prev, sg.text)
         }
+        spaceFromSuggestion = true
         updateSuggestions()
     }
 
@@ -605,10 +665,11 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         updateSuggestions()
     }
 
-    private fun appendLogical(text: String) {
+    private fun appendLogical(text: String, afterSuggestion: Boolean = false) {
         if (text == " ") finishWord()
         val n = logical.length
-        if (text == " " && cfg.doubleSpace && n >= 2 && logical[n - 1] == ' ' && logical[n - 2] !in " .،؟!?:;\n") {
+        // بعد اختيار اقتراح توجد مسافة أصلاً: مسافتك التالية تُكتب مسافة عادية ولا تتحول إلى نقطة
+        if (text == " " && !afterSuggestion && cfg.doubleSpace && n >= 2 && logical[n - 1] == ' ' && logical[n - 2] !in " .،؟!?:;\n") {
             logical.setLength(n - 1)
             logical.append(". ")
         } else {
@@ -618,6 +679,9 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
 
     override fun onText(text: String) {
         lastFix = null
+        val afterSug = spaceFromSuggestion
+        spaceFromSuggestion = false
+        if (writer && writerTypography(text)) return
         if (!active()) {
             val ic = currentInputConnection
             if (text == " " && !rawField && (cfg.suggest || cfg.autoFix)) {
@@ -638,13 +702,14 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             return
         }
         if (text == "\n") { onEnter(); return }
-        if (deferred) { appendLogical(text); updateUi(); return }
+        if (deferred) { appendLogical(text, afterSug); updateUi(); return }
         if (!segmentIntact()) resetSegment()
-        appendLogical(text)
+        appendLogical(text, afterSug)
         refresh()
     }
 
     override fun onDelete() {
+        spaceFromSuggestion = false
         // الرجوع عن التصحيح التلقائي: حذف بعد التصحيح مباشرة يعيد كلمتك الأصلية ولا يصححها ثانية
         val lf = lastFix
         if (lf != null && active() && logical.endsWith(lf.second + " ") && (deferred || segmentIntact())) {
@@ -718,13 +783,46 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         }
         resetSegment()
         updateUi()
+        spaceFromSuggestion = false
         val ei = currentInputEditorInfo
         val action = ei?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         val noEnterAction = ei != null && (ei.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
         if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
             sendDefaultEditorAction(true)
+        } else if (writer && !rawField && !gameMode && !converting) {
+            writerEnter()
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        }
+    }
+
+    /** Enter في وضع الكاتب: إنهاء حوار فارغ، ومتابعة شرطة الحوار، ومسافة بادئة للفقرة الجديدة. */
+    private fun writerEnter() {
+        val ic = currentInputConnection
+        if (ic == null) { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); return }
+        val lastLine = (ic.getTextBeforeCursor(300, 0)?.toString() ?: "").substringAfterLast('\n')
+        if (lastLine.isNotEmpty() && lastLine.isBlank()) ic.deleteSurroundingText(lastLine.length, 0)
+        else if (lastLine.trim() == "—") ic.deleteSurroundingText(lastLine.length, 0) // سطر حوار فارغ: ينهي الحوار
+        sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        val t = lastLine.trimStart()
+        val add = when {
+            lastLine.isBlank() -> ""
+            cfg.wDialogue && t.startsWith("— ") && t.length > 2 -> "— "
+            cfg.wIndent > 0 -> " ".repeat(cfg.wIndent.coerceIn(0, 8))
+            else -> ""
+        }
+        if (add.isNotEmpty()) ic.commitText(add, 1)
+        updateSuggestions()
+    }
+
+    private fun computeEnterAction(info: EditorInfo): Int {
+        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return 0
+        return when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
+            EditorInfo.IME_ACTION_SEND -> 1
+            EditorInfo.IME_ACTION_SEARCH -> 2
+            EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_PREVIOUS -> 3
+            EditorInfo.IME_ACTION_DONE -> 4
+            else -> 0
         }
     }
 
@@ -1036,11 +1134,107 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     // ===== وضع الكاتب ☕ =====
+    private val closingPunct = "،؛؟!.:,;?)»”]…"
+    private val openingContext = "([{«“—–-/\n"
+
+    private fun isArabicLetter(c: Char) = c in '\u0621'..'\u064A' || c in '\u0671'..'\u06D3' || c in '\u064B'..'\u0652'
+
+    private fun pairFor(i: Int): Pair<String, String> = when (i) {
+        0 -> "«" to "»"
+        1 -> "“" to "”"
+        2 -> "(" to ")"
+        3 -> "[" to "]"
+        else -> if (cfg.wQuoteStyle == 0) "«" to "»" else "“" to "”"
+    }
+
+    /** فتح أم إغلاق؟ يُقرَّر من الحرف قبل المؤشر، فلا تختل الأقواس أبداً. */
+    private fun isOpeningContext(last: Char?): Boolean = last == null || last.isWhitespace() || last in openingContext
+
+    /** أقواس وتنصيص ذكية: تحيط النص المحدد إن وُجد، وإلا تفتح أو تغلق حسب السياق. */
     private fun writerPair(i: Int) {
-        val pairs = listOf("«" to "»", "“" to "”", "(" to ")")
-        val p = pairs[i]
-        onText(if (!pairOpen[i]) p.first else p.second)
-        pairOpen[i] = !pairOpen[i]
+        val (o, c) = pairFor(i)
+        if (!active()) {
+            val ic = currentInputConnection
+            val sel = ic?.getSelectedText(0)?.toString()
+            if (ic != null && !sel.isNullOrEmpty()) {
+                ic.commitText(o + sel + c, 1)
+                updateSuggestions()
+                return
+            }
+        }
+        onText(if (isOpeningContext(beforeText().lastOrNull())) o else c)
+    }
+
+    /** يعالج حرفاً واحداً بقواعد الكاتب (ترقيم عربي، نقاط الحذف، شرطة، تنصيص، مسافات)؛ true إن أدرجه بنفسه. */
+    private fun writerTypography(text: String): Boolean {
+        if (text.length != 1 || rawField || gameMode) return false
+        val c = text[0]
+        if (c.isLetterOrDigit() || c == ' ' || c == '\n') return false
+        val isActive = active()
+        if (isActive && !deferred && !segmentIntact()) resetSegment()
+        val before = beforeText()
+        val last = before.lastOrNull()
+        var del = 0
+        var out = text
+        var changed = false
+        val prior = if (last == ' ' && before.length >= 2) before[before.length - 2] else last
+        if (cfg.wArPunct && (c == ',' || c == ';' || c == '?') && prior != null && isArabicLetter(prior)) {
+            out = when (c) { ',' -> "،"; ';' -> "؛"; else -> "؟" }
+            changed = true
+        }
+        if (cfg.wSpacing && out.length == 1 && closingPunct.indexOf(out[0]) >= 0 && last == ' ' &&
+            before.length >= 2 && !before[before.length - 2].isWhitespace()
+        ) {
+            del = 1
+            changed = true
+        }
+        if (cfg.wEllipsis && c == '.' && before.endsWith("..")) {
+            del = 2
+            out = "…"
+            changed = true
+        }
+        if (cfg.wDash && c == '-' && before.endsWith("-")) {
+            del = 1
+            out = "—"
+            changed = true
+        }
+        if (cfg.wQuotes && c == '"') {
+            val (o, cl) = pairFor(4)
+            out = if (isOpeningContext(last)) o else cl
+            changed = true
+        }
+        if (!changed) return false
+        lastFix = null
+        if (isActive) {
+            if (del > 0) logical.setLength(maxOf(0, logical.length - del))
+            logical.append(out)
+            if (deferred) updateUi() else refresh()
+        } else {
+            val ic = currentInputConnection ?: return false
+            if (del > 0) ic.deleteSurroundingText(del, 0)
+            ic.commitText(out, 1)
+            updateSuggestions()
+        }
+        return true
+    }
+
+    /** حوار: شرطة في بداية السطر (وسطر جديد إن لم نكن في بدايته). */
+    private fun writerDialogue() {
+        val b = beforeText()
+        if (b.isEmpty() || b.endsWith("\n")) writerRaw("— ") else writerRaw("\n— ")
+    }
+
+    /** يحذف الجملة الأخيرة (حتى آخر علامة نهاية جملة أو بداية السطر). */
+    private fun writerDeleteSentence() {
+        if (active()) { toast("متاح في الكتابة العادية فقط"); return }
+        val ic = currentInputConnection ?: return
+        val b = ic.getTextBeforeCursor(400, 0)?.toString() ?: return
+        var n = b.length
+        while (n > 0 && (b[n - 1].isWhitespace() || b[n - 1] in ".!?؟…")) n--
+        while (n > 0 && b[n - 1] !in ".!?؟…\n") n--
+        val count = b.length - n
+        if (count > 0) ic.deleteSurroundingText(count, 0)
+        updateSuggestions()
     }
 
     /** إدراج نص خام (أسطر/مسافات بادئة) دون المرور بالتحويل. */
@@ -1050,11 +1244,48 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         updateUi()
     }
 
+    private fun todayKey(): String = java.time.LocalDate.now().toString()
+
+    private fun todayWords(): Int =
+        if (prefs.getString("w_day", "") == todayKey()) prefs.getInt("w_today", 0) else 0
+
+    private fun addToday(d: Int) {
+        prefs.edit().putString("w_day", todayKey()).putInt("w_today", todayWords() + d).apply()
+    }
+
     private fun refreshCounter() {
         if (!writer) return
         val t = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString()
-        writerCounter.text = if (t == null) "كلمات: —"
-        else "كلمات ${t.trim().split(Regex("\\s+")).count { it.isNotEmpty() }} · أحرف ${t.length}"
+        if (t == null) {
+            writerCounter.text = "كلمات: —"
+            return
+        }
+        val words = t.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+        if (wSessionBase < 0) wSessionBase = words
+        // نحتسب فقط الزيادات الصغيرة (كتابة حقيقية) لا اللصق الكبير
+        if (wLastWords >= 0) {
+            val d = words - wLastWords
+            if (d in 1..40) addToday(d)
+        }
+        wLastWords = words
+        val goal = cfg.wGoal
+        val today = todayWords()
+        if (goal > 0 && today >= goal && prefs.getString("w_goaldone", "") != todayKey()) {
+            prefs.edit().putString("w_goaldone", todayKey()).apply()
+            toast("🎉 حققت هدفك اليومي: $goal كلمة")
+        }
+        val txt = when (wCounterMode) {
+            1 -> "الجلسة +${maxOf(0, words - wSessionBase)} كلمة"
+            2 -> if (goal > 0) "اليوم $today / $goal (${minOf(999, today * 100 / goal)}%)" else "اليوم $today كلمة"
+            3 -> {
+                val sentences = Regex("[.!?؟…]+").findAll(t).count().coerceAtLeast(if (words > 0) 1 else 0)
+                val paras = t.split("\n").count { it.isNotBlank() }
+                val mins = (words + 179) / 180
+                "$sentences جملة · $paras فقرة · $mins د قراءة"
+            }
+            else -> "كلمات $words · أحرف ${t.length}"
+        }
+        writerCounter.text = convDigits(txt, digitStyle())
     }
 
     companion object {

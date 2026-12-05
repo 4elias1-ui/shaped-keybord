@@ -61,6 +61,17 @@ data class KbConfig(
     val screenHdp: Int,      // ارتفاع الشاشة المكتشف (dp)
     val estTotalDp: Int,     // الارتفاع الكلي المقدّر للكيبورد (dp)
     val night: Boolean,
+    val enterStyle: Int,     // شكل مفتاح Enter: 0 كلاسيكي، 1 ممتلئ، 2 مستدير، 3 نص «إدخال»
+    val enterDyn: Boolean,   // تغيير أيقونة Enter حسب نوع الحقل (إرسال/بحث/تم…)
+    val wQuotes: Boolean,    // كاتب: علامات تنصيص ذكية (فتح/إغلاق حسب السياق)
+    val wQuoteStyle: Int,    // 0 « »، 1 “ ”
+    val wArPunct: Boolean,   // كاتب: , ; ? ← ، ؛ ؟ بعد الحرف العربي
+    val wEllipsis: Boolean,  // كاتب: ... ← …
+    val wDash: Boolean,      // كاتب: -- ← —
+    val wSpacing: Boolean,   // كاتب: حذف المسافة قبل علامات الترقيم
+    val wDialogue: Boolean,  // كاتب: متابعة شرطة الحوار في السطر الجديد
+    val wIndent: Int,        // كاتب: مسافة بادئة تلقائية للفقرة الجديدة (عدد المسافات)
+    val wGoal: Int,          // كاتب: هدف الكلمات اليومي (0 = بدون)
 ) {
     val amoled: Boolean get() = themeMode == 3
 
@@ -164,6 +175,17 @@ data class KbConfig(
                 screenHdp = screenH,
                 estTotalDp = est,
                 night = night,
+                enterStyle = gi("enter_style", 1),
+                enterDyn = gb("enter_dyn", true),
+                wQuotes = gb("w_quotes", true),
+                wQuoteStyle = gi("w_qstyle", 0),
+                wArPunct = gb("w_arpunct", true),
+                wEllipsis = gb("w_ellipsis", true),
+                wDash = gb("w_dash", true),
+                wSpacing = gb("w_spacing", true),
+                wDialogue = gb("w_dialogue", true),
+                wIndent = gi("w_indent", 0),
+                wGoal = gi("w_goal", 0),
             )
         }
     }

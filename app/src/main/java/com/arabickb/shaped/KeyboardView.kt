@@ -85,6 +85,10 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    /** إجراء الحقل الحالي لأيقونة Enter: 0 عادي، 1 إرسال، 2 بحث، 3 اذهب/التالي، 4 تم. */
+    var enterAction: Int = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
@@ -302,6 +306,88 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         }
     }
 
+    /** مفتاح Enter: يتبع إعداد الشكل، ويتحول إلى أيقونة الإجراء (إرسال/بحث/تم) إن فُعّل ذلك. */
+    private fun drawEnter(c: Canvas, cx: Float, cy: Float, s: Float, color: Int) {
+        iconPaint.color = color
+        iconPaint.strokeCap = Paint.Cap.ROUND
+        iconPaint.strokeJoin = Paint.Join.ROUND
+        iconPath.reset()
+        val act = if (cfg.enterDyn) enterAction else 0
+        when {
+            act == 1 -> { // إرسال: طائرة ورقية
+                iconPath.moveTo(cx - s * 1.05f, cy - s * 0.95f)
+                iconPath.lineTo(cx + s * 1.1f, cy)
+                iconPath.lineTo(cx - s * 1.05f, cy + s * 0.95f)
+                iconPath.lineTo(cx - s * 0.5f, cy)
+                iconPath.close()
+                iconPaint.style = Paint.Style.FILL
+                c.drawPath(iconPath, iconPaint)
+            }
+            act == 2 -> { // بحث: عدسة
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.4f)
+                c.drawCircle(cx - s * 0.2f, cy - s * 0.2f, s * 0.72f, iconPaint)
+                c.drawLine(cx + s * 0.35f, cy + s * 0.35f, cx + s * 1.0f, cy + s * 1.0f, iconPaint)
+            }
+            act == 3 -> { // اذهب / التالي: سهم
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.6f)
+                iconPath.moveTo(cx - s, cy)
+                iconPath.lineTo(cx + s, cy)
+                iconPath.moveTo(cx + s * 0.25f, cy - s * 0.75f)
+                iconPath.lineTo(cx + s, cy)
+                iconPath.lineTo(cx + s * 0.25f, cy + s * 0.75f)
+                c.drawPath(iconPath, iconPaint)
+            }
+            act == 4 -> { // تم: علامة صح
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(3f)
+                iconPath.moveTo(cx - s * 0.95f, cy + s * 0.05f)
+                iconPath.lineTo(cx - s * 0.3f, cy + s * 0.7f)
+                iconPath.lineTo(cx + s * 0.95f, cy - s * 0.65f)
+                c.drawPath(iconPath, iconPaint)
+            }
+            cfg.enterStyle == 1 -> { // ممتلئ: ساق + رأس مثلث ممتلئ
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.8f)
+                iconPath.moveTo(cx + s, cy - s * 0.9f)
+                iconPath.lineTo(cx + s, cy + s * 0.25f)
+                iconPath.lineTo(cx - s * 0.2f, cy + s * 0.25f)
+                c.drawPath(iconPath, iconPaint)
+                iconPath.reset()
+                iconPath.moveTo(cx - s * 1.05f, cy + s * 0.25f)
+                iconPath.lineTo(cx - s * 0.1f, cy - s * 0.5f)
+                iconPath.lineTo(cx - s * 0.1f, cy + s * 1.0f)
+                iconPath.close()
+                iconPaint.style = Paint.Style.FILL
+                c.drawPath(iconPath, iconPaint)
+            }
+            cfg.enterStyle == 2 -> { // مستدير: زاوية منحنية ورأس مفتوح
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.6f)
+                iconPath.moveTo(cx + s, cy - s * 0.9f)
+                iconPath.lineTo(cx + s, cy - s * 0.05f)
+                iconPath.quadTo(cx + s, cy + s * 0.55f, cx + s * 0.4f, cy + s * 0.55f)
+                iconPath.lineTo(cx - s, cy + s * 0.55f)
+                iconPath.moveTo(cx - s + s * 0.65f, cy - s * 0.1f)
+                iconPath.lineTo(cx - s, cy + s * 0.55f)
+                iconPath.lineTo(cx - s + s * 0.65f, cy + s * 1.2f)
+                c.drawPath(iconPath, iconPaint)
+            }
+            else -> { // كلاسيكي
+                iconPath.moveTo(cx + s, cy - s * 0.9f)
+                iconPath.lineTo(cx + s, cy + s * 0.25f)
+                iconPath.lineTo(cx - s, cy + s * 0.25f)
+                iconPath.moveTo(cx - s + s * 0.65f, cy - s * 0.4f)
+                iconPath.lineTo(cx - s, cy + s * 0.25f)
+                iconPath.lineTo(cx - s + s * 0.65f, cy + s * 0.9f)
+                iconPaint.style = Paint.Style.STROKE
+                iconPaint.strokeWidth = dp(2.6f)
+                c.drawPath(iconPath, iconPaint)
+            }
+        }
+    }
+
     /** أيقونات مرسومة (حذف، إدخال، Shift) بحجم واضح بدل رموز النص الصغيرة. */
     private fun drawIcon(c: Canvas, kind: Kind, r: RectF, color: Int) {
         val cx = r.centerX()
@@ -330,17 +416,7 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
                 iconPaint.strokeWidth = dp(2.2f)
                 c.drawPath(iconPath, iconPaint)
             }
-            Kind.ENTER -> {
-                iconPath.moveTo(cx + s, cy - s * 0.9f)
-                iconPath.lineTo(cx + s, cy + s * 0.25f)
-                iconPath.lineTo(cx - s, cy + s * 0.25f)
-                iconPath.moveTo(cx - s + s * 0.65f, cy - s * 0.4f)
-                iconPath.lineTo(cx - s, cy + s * 0.25f)
-                iconPath.lineTo(cx - s + s * 0.65f, cy + s * 0.9f)
-                iconPaint.style = Paint.Style.STROKE
-                iconPaint.strokeWidth = dp(2.6f)
-                c.drawPath(iconPath, iconPaint)
-            }
+            Kind.ENTER -> drawEnter(c, cx, cy, s, color)
             Kind.SHIFT -> {
                 iconPath.moveTo(cx, cy - s)
                 iconPath.lineTo(cx - s, cy + s * 0.05f)
@@ -426,7 +502,10 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
             }
             val dy = level * dp(0.8f)
             tmp.set(cell.r.left, cell.r.top + dy, cell.r.right, cell.r.bottom + dy)
-            if (k.kind == Kind.DELETE || k.kind == Kind.ENTER || k.kind == Kind.SHIFT) drawIcon(c, k.kind, tmp, txt.color)
+            if (k.kind == Kind.ENTER && cfg.enterStyle == 3 && !(cfg.enterDyn && enterAction != 0)) {
+                txt.textSize = sp(13f)
+                centerText(c, "إدخال", tmp)
+            } else if (k.kind == Kind.DELETE || k.kind == Kind.ENTER || k.kind == Kind.SHIFT) drawIcon(c, k.kind, tmp, txt.color)
             else centerText(c, label, tmp)
             val isDigitKey = label.length == 1 && Character.isDigit(label[0])
             if (cfg.hints && !isDigitKey && k.kind == Kind.CHAR && k.alts.isNotEmpty()) {

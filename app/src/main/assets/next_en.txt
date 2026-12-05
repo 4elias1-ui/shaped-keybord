@@ -65,3 +65,97 @@ now: i
 see you: later soon
 have a: great nice good
 let me: know see
+# --- additions ---
+i: am have will would think know want need can could should love like was
+i'll: be see do let
+i've: been got never
+you: are can will have know should want need
+you're: welcome right going
+he: is was has will would said
+she: is was has will would said
+it: is was will would can has
+we: are were have will can should
+they: are were have will would
+this: is was will can might
+that: is was will would
+there: is are was were will
+what: is are do does did about
+who: is are was
+how: are is do many much long
+when: is are do will you
+where: is are do did
+why: do did is are
+can: you i we be
+could: you i be have
+would: you be have like
+should: be have we i
+will: be you do
+do: you not it
+does: it not
+did: you not
+is: it a the not that
+are: you we they not
+was: a the not it
+were: you they not
+have: a to you been
+has: a been to
+had: a to been
+been: a to there
+be: a able the there
+to: be the do get see make go
+of: the course a
+in: the a order
+on: the a my
+at: the least all
+for: the a you
+with: the a you
+from: the a my
+about: the a it
+as: a well soon the
+but: i it the not
+and: i the then it
+or: not the you
+so: i much far that
+if: you i it
+because: i of the
+just: a want like let
+very: much good well
+really: need want like
+not: sure a the
+no: problem one way
+yes: i please of
+please: let send tell help
+sorry: for about i
+thanks: for a so
+thank: you
+welcome: to back
+hello: there how everyone
+hi: there how everyone
+hey: there how
+good: morning evening night luck job idea
+happy: birthday new holiday
+merry: christmas
+see: you the what
+you: later soon too
+talk: to later soon
+call: me you back
+let: me us
+me: know
+know: what how that
+want: to a
+need: to a
+going: to
+looking: forward for at
+forward: to
+as: soon
+soon: as
+right: now
+now: i
+nice: to
+take: care a
+care: of
+once: upon
+upon: a
+a: time lot little few
+the: first best same only
+once upon: a
