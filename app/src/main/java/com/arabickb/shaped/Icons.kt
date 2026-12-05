@@ -14,7 +14,7 @@ import kotlin.math.sin
 enum class Ic {
     GEAR, EMOJI, CLIPBOARD, TOOLBOX, GLOBE, CALC, COFFEE, CLOCK, CALENDAR, UNDO, REDO,
     HAND_BOTH, HAND_RIGHT, HAND_LEFT, RESIZE, SWAP, DIGITS, CONTRAST, SUGGEST, KEYBOARD,
-    TXT_UP, TXT_LOW, TXT_CAP,
+    TXT_UP, TXT_LOW, TXT_CAP, PROOF, SYNONYM, SPRINT,
 }
 
 class IconView(context: Context) : View(context) {
@@ -203,6 +203,34 @@ class IconView(context: Context) : View(context) {
                 for (i in 0 until 4) circ(c, 6.3f + i * 3.8f, 9.5f, 0.9f, fill)
                 for (i in 0 until 3) circ(c, 8.2f + i * 3.8f, 12.7f, 0.9f, fill)
                 line(c, 7.5f, 15.6f, 16.5f, 15.6f)
+            }
+            Ic.PROOF -> {
+                path.reset()
+                path.moveTo(4f, 11.5f)
+                path.lineTo(9f, 16.5f)
+                path.lineTo(20f, 5.5f)
+                c.drawPath(path, stroke)
+                path.reset()
+                path.moveTo(3.5f, 21f)
+                path.cubicTo(6f, 18.5f, 8f, 23.5f, 10.5f, 21f)
+                path.cubicTo(13f, 18.5f, 15f, 23.5f, 17.5f, 21f)
+                path.cubicTo(19f, 19.5f, 20f, 20.5f, 20.5f, 21f)
+                c.drawPath(path, stroke)
+            }
+            Ic.SYNONYM -> {
+                line(c, 4f, 8f, 17f, 8f)
+                line(c, 13.5f, 4.5f, 17f, 8f)
+                line(c, 13.5f, 11.5f, 17f, 8f)
+                line(c, 20f, 16f, 7f, 16f)
+                line(c, 10.5f, 12.5f, 7f, 16f)
+                line(c, 10.5f, 19.5f, 7f, 16f)
+            }
+            Ic.SPRINT -> {
+                circ(c, 12f, 13.5f, 8f, stroke)
+                line(c, 12f, 13.5f, 12f, 9f)
+                line(c, 12f, 13.5f, 15f, 15f)
+                line(c, 9.5f, 2.8f, 14.5f, 2.8f)
+                line(c, 12f, 2.8f, 12f, 5.5f)
             }
             Ic.TXT_UP -> label(c, "AA", 12.5f)
             Ic.TXT_LOW -> label(c, "aa", 12.5f)

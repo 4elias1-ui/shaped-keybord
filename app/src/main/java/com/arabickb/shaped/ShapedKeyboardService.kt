@@ -33,7 +33,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private var writer = false              // وضع الكاتب ☕
     private var rawField = false
     private var lastStamp = -1L
-    private var panelMode = 0               // 0 كيبورد، 1 إيموجي، 2 حافظة، 3 أدوات، 4 حاسبة، 5 الوقت والتاريخ
+    private var panelMode = 0               // 0 كيبورد، 1 إيموجي، 2 حافظة، 3 أدوات، 4 حاسبة، 5 الوقت والتاريخ، 6 تدقيق الجملة
     private lateinit var prefs: SharedPreferences
     private lateinit var cfg: KbConfig
     private lateinit var pal: Palette
@@ -60,6 +60,15 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private var toolsPanel: ToolsPanel? = null
     private var calcPanel: CalcPanel? = null
     private var clockPanel: ClockPanel? = null
+    private var correctionPanel: CorrectionPanel? = null
+    private var proof: ProofCtx? = null
+    private var lastProofSkip = ""
+    private var synTarget: String? = null
+    private var synSelected = false
+    private var synList: List<String> = emptyList()
+    private var synPage = 0
+    private var sprintEnd = 0L
+    private var sprintStartWords = 0
 
     private val clips = ArrayList<String>()
     private val pins = ArrayList<String>()
@@ -77,7 +86,10 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private val uiHandler = Handler(Looper.getMainLooper())
     private val counterRunnable = Runnable { refreshCounter() }
 
-    private class Sug(val text: String, val typed: Boolean)
+    private class Sug(val text: String, val typed: Boolean, val syn: Boolean = false)
+
+    /** موضع الجملة المراد تدقيقها: في المخزن المنطقي (الوضع المعكوس) أو في الحقل. */
+    private class ProofCtx(val active: Boolean, val start: Int, val original: String, val trailing: String)
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
 
@@ -298,6 +310,11 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         wchip("◀") { moveCursor(KeyEvent.KEYCODE_DPAD_LEFT) }
         wchip("▶") { moveCursor(KeyEvent.KEYCODE_DPAD_RIGHT) }
         wchip("⌫ جملة") { writerDeleteSentence() }
+        wsep()
+        wchip("✓ تدقيق") { runProofread(false) }
+        wchip("مرادفات") { showSynonyms() }
+        wchip("＋ قاموسي") { addWordToDictionary() }
+        wchip("⏱ سباق") { toggleSprint() }
         wchip("تشكيل") {
             val on = writerBar2.visibility != View.VISIBLE
             prefs.edit().putBoolean("w_row2", on).apply()
@@ -404,6 +421,10 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         clock.visibility = View.GONE
         content.addView(clock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         clockPanel = clock
+        val corr = CorrectionPanel(this, pal, { c -> applyProofText(c) }, { cancelProof() })
+        corr.visibility = View.GONE
+        content.addView(corr, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        correctionPanel = corr
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyboard.heightPx()))
 
         updateUi()
@@ -418,6 +439,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         toolsPanel?.visibility = if (mode == 3) View.VISIBLE else View.GONE
         calcPanel?.visibility = if (mode == 4) View.VISIBLE else View.GONE
         clockPanel?.visibility = if (mode == 5) View.VISIBLE else View.GONE
+        correctionPanel?.visibility = if (mode == 6) View.VISIBLE else View.GONE
         if (mode == 2) refreshPanels()
         if (mode == 3) toolsPanel?.refresh()
         updateUi()
@@ -473,6 +495,8 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         lastFix = null
         pairOpen.fill(false)
         spaceFromSuggestion = false
+        proof = null
+        clearSyn()
         wLastWords = -1
         wSessionBase = -1
         wCounterMode = prefs.getInt("w_cmode", 0)
@@ -603,7 +627,14 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         keyboard.autoShift(needsCap())
         if (!cfg.suggest) return
         val items = ArrayList<Sug>()
-        if (panelMode == 0 && !rawField) {
+        if (synList.isNotEmpty() && panelMode == 0) {
+            val per = maxOf(1, sugViews.size)
+            val from = (synPage * per) % synList.size
+            for (k in 0 until per) {
+                val w = synList.getOrNull(from + k) ?: break
+                items.add(Sug(w, false, true))
+            }
+        } else if (panelMode == 0 && !rawField) {
             val w = currentWord()
             if (w.isNotEmpty()) {
                 if (w.length >= 2 && !suggester.isKnown(w)) items.add(Sug(w, true))
@@ -631,6 +662,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     private fun applySuggestion(sg: Sug) {
+        if (sg.syn) { applySynonym(sg.text); return }
         if (active() && !deferred && !segmentIntact()) resetSegment()
         val prev = prevWord()
         val w = currentWord()
@@ -678,6 +710,15 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     override fun onText(text: String) {
+        clearSyn()
+        onTextInner(text)
+        // وضع «نافذة التأكيد»: عند نهاية الجملة نعرض تدقيقاً إن وُجدت أخطاء
+        if (cfg.fixMode == 2 && panelMode == 0 && text.length == 1 && text[0] in "!?؟." && !rawField && !beforeText().endsWith("..")) {
+            uiHandler.post { runProofread(true) }
+        }
+    }
+
+    private fun onTextInner(text: String) {
         lastFix = null
         val afterSug = spaceFromSuggestion
         spaceFromSuggestion = false
@@ -710,6 +751,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
 
     override fun onDelete() {
         spaceFromSuggestion = false
+        clearSyn()
         // الرجوع عن التصحيح التلقائي: حذف بعد التصحيح مباشرة يعيد كلمتك الأصلية ولا يصححها ثانية
         val lf = lastFix
         if (lf != null && active() && logical.endsWith(lf.second + " ") && (deferred || segmentIntact())) {
@@ -784,6 +826,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         resetSegment()
         updateUi()
         spaceFromSuggestion = false
+        clearSyn()
         val ei = currentInputEditorInfo
         val action = ei?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
         val noEnterAction = ei != null && (ei.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
@@ -1274,7 +1317,11 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             prefs.edit().putString("w_goaldone", todayKey()).apply()
             toast("🎉 حققت هدفك اليومي: $goal كلمة")
         }
-        val txt = when (wCounterMode) {
+        val sprintLeft = if (sprintEnd != 0L) sprintEnd - System.currentTimeMillis() else 0L
+        val txt = if (sprintEnd != 0L) {
+            val sec = maxOf(0L, sprintLeft / 1000)
+            "⏱ " + String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60) + " · +" + maxOf(0, words - sprintStartWords) + " كلمة"
+        } else when (wCounterMode) {
             1 -> "الجلسة +${maxOf(0, words - wSessionBase)} كلمة"
             2 -> if (goal > 0) "اليوم $today / $goal (${minOf(999, today * 100 / goal)}%)" else "اليوم $today كلمة"
             3 -> {
@@ -1286,6 +1333,183 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             else -> "كلمات $words · أحرف ${t.length}"
         }
         writerCounter.text = convDigits(txt, digitStyle())
+    }
+
+    // ===== تدقيق الجملة (نافذة التأكيد) =====
+    override fun proofread() { runProofread(false) }
+
+    /** يلتقط آخر جملة قبل المؤشر (من المخزن المنطقي في الوضع المعكوس، وإلا من الحقل). */
+    private fun captureSentence(): ProofCtx? {
+        if (rawField || gameMode) return null
+        val isActive = active()
+        if (isActive && !deferred && !segmentIntact()) resetSegment()
+        val src: String = if (isActive) logical.toString()
+        else (currentInputConnection?.getTextBeforeCursor(500, 0)?.toString() ?: return null)
+        var e = src.length
+        while (e > 0 && src[e - 1].isWhitespace()) e--
+        if (e == 0) return null
+        var core = e
+        while (core > 0 && src[core - 1] in ".!?؟…") core--
+        var st = core
+        while (st > 0 && src[st - 1] !in ".!?؟…\n") st--
+        while (st < e && src[st].isWhitespace()) st++
+        if (st >= e) return null
+        return ProofCtx(isActive, st, src.substring(st, e), src.substring(e))
+    }
+
+    private fun runProofread(auto: Boolean) {
+        if (panelMode == 6) return
+        val ctx = captureSentence()
+        if (ctx == null) {
+            if (!auto) toast("اكتب جملة أولاً ثم اضغط تدقيق")
+            return
+        }
+        if (auto && ctx.original == lastProofSkip) return
+        val fixes = suggester.checkSentence(ctx.original)
+        if (fixes.isEmpty()) {
+            if (!auto) toast("✓ لا توجد أخطاء في الجملة")
+            return
+        }
+        proof = ctx
+        correctionPanel?.show(ctx.original, fixes)
+        showPanel(6)
+    }
+
+    private fun applyProofText(corrected: String) {
+        val ctx = proof
+        proof = null
+        if (ctx == null) { showPanel(0); return }
+        // الكلمات التي اختار المستخدم إبقاءها كما هي نتعلّمها فلا تُعلَّم خطأً مرة أخرى
+        correctionPanel?.keptOriginals()?.forEach { suggester.learn(it, 2) }
+        val tail = ctx.original + ctx.trailing
+        var ok = true
+        if (ctx.active) {
+            if (ctx.start <= logical.length && logical.substring(ctx.start) == tail) {
+                logical.setLength(ctx.start)
+                logical.append(corrected).append(ctx.trailing)
+            } else ok = false
+        } else {
+            val ic = currentInputConnection
+            val now = ic?.getTextBeforeCursor(tail.length, 0)?.toString()
+            if (ic != null && now == tail) {
+                ic.deleteSurroundingText(tail.length, 0)
+                ic.commitText(corrected + ctx.trailing, 1)
+            } else ok = false
+        }
+        showPanel(0)
+        if (!ok) { toast("تغيّر النص، أعد التدقيق"); return }
+        if (ctx.active) { if (deferred) updateUi() else refresh() }
+        updateSuggestions()
+    }
+
+    private fun cancelProof() {
+        lastProofSkip = proof?.original ?: ""
+        proof = null
+        showPanel(0)
+    }
+
+    // ===== أدوات الكاتب الإضافية =====
+    private fun clearSyn() {
+        if (synList.isNotEmpty() || synTarget != null) {
+            synList = emptyList()
+            synTarget = null
+            synPage = 0
+        }
+    }
+
+    /** يعرض مرادفات الكلمة المحدّدة أو الأخيرة في صف الاقتراحات؛ الضغط المتكرر يعرض المزيد. */
+    private fun showSynonyms() {
+        if (panelMode != 0) return
+        if (!cfg.suggest) { toast("فعّل الاقتراحات لعرض المرادفات"); return }
+        if (synList.isNotEmpty()) {
+            synPage++
+            updateSuggestions()
+            return
+        }
+        var w = ""
+        var selected = false
+        if (!active()) {
+            val sel = currentInputConnection?.getSelectedText(0)?.toString()?.trim() ?: ""
+            if (sel.isNotEmpty() && !sel.contains(' ')) { w = sel; selected = true }
+        }
+        if (w.isEmpty()) w = wordAtEnd(beforeText().trimEnd())
+        if (w.isEmpty()) { toast("اكتب كلمة أو حدّدها أولاً"); return }
+        val list = suggester.synonyms(w, 24)
+        if (list.isEmpty()) { toast("لا مرادفات لـ «$w» في القاموس"); return }
+        synTarget = w
+        synSelected = selected
+        synList = list
+        synPage = 0
+        updateSuggestions()
+    }
+
+    private fun applySynonym(syn: String) {
+        val target = synTarget
+        if (target == null) { clearSyn(); updateSuggestions(); return }
+        if (synSelected && !active()) {
+            currentInputConnection?.commitText(syn, 1)
+        } else {
+            if (active() && !deferred && !segmentIntact()) resetSegment()
+            val bt = beforeText()
+            val trailing = bt.length - bt.trimEnd().length
+            val tw = wordAtEnd(bt.trimEnd())
+            if (tw.isEmpty()) { clearSyn(); updateSuggestions(); return }
+            val spaces = bt.substring(bt.length - trailing)
+            val total = trailing + tw.length
+            if (active()) {
+                logical.setLength(maxOf(0, logical.length - total))
+                logical.append(syn).append(spaces)
+                if (deferred) updateUi() else refresh()
+            } else {
+                val ic = currentInputConnection ?: return
+                ic.deleteSurroundingText(total, 0)
+                ic.commitText(syn + spaces, 1)
+            }
+        }
+        clearSyn()
+        updateSuggestions()
+    }
+
+    /** يضيف الكلمة المحدّدة (أو الأخيرة) إلى قاموسك ليقترحها الكيبورد دائماً (أسماء الشخصيات والأماكن…). */
+    private fun addWordToDictionary() {
+        var w = ""
+        if (!active()) w = currentInputConnection?.getSelectedText(0)?.toString()?.trim() ?: ""
+        if (w.isEmpty()) w = wordAtEnd(beforeText().trimEnd())
+        if (w.length < 2 || w.contains(' ')) { toast("اكتب الكلمة أو حدّدها أولاً"); return }
+        suggester.addPersonal(w)
+        toast("أُضيفت «$w» إلى قاموسك")
+    }
+
+    private fun currentWordCount(): Int {
+        val t = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString() ?: return 0
+        return t.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    }
+
+    private val sprintTick = object : Runnable {
+        override fun run() {
+            if (sprintEnd == 0L) return
+            if (System.currentTimeMillis() >= sprintEnd) { finishSprint(); return }
+            refreshCounter()
+            uiHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    /** سباق كتابة: مؤقّت بمدة قابلة للضبط، يعرض الوقت المتبقي وعدد الكلمات التي كتبتها خلاله. */
+    private fun toggleSprint() {
+        if (sprintEnd != 0L) { finishSprint(); return }
+        sprintStartWords = currentWordCount()
+        wLastWords = sprintStartWords
+        sprintEnd = System.currentTimeMillis() + cfg.wSprint.coerceIn(1, 120) * 60_000L
+        toast("⏱ بدأ سباق الكتابة: ${cfg.wSprint} دقيقة")
+        uiHandler.post(sprintTick)
+    }
+
+    private fun finishSprint() {
+        val wrote = maxOf(0, currentWordCount() - sprintStartWords)
+        sprintEnd = 0L
+        uiHandler.removeCallbacks(sprintTick)
+        toast("🏁 انتهى السباق: كتبت $wrote كلمة")
+        refreshCounter()
     }
 
     companion object {

@@ -93,6 +93,20 @@ object Words {
         "الحمدلله" to "الحمد لله", "الحمدالله" to "الحمد لله", "سبحانالله" to "سبحان الله", "جزاكالله" to "جزاك الله",
         "انشاءالله" to "إن شاء الله", "ان" to "ان", "لاأعرف" to "لا أعرف", "ياربي" to "يا ربي", "يارب" to "يا رب",
         "مرحبآ" to "مرحبا", "شكرآ" to "شكرا", "اهلآ" to "أهلا", "عفوآ" to "عفوا", "جدآ" to "جدا", "ايضآ" to "أيضا",
+        "اهلا" to "أهلا", "اسف" to "آسف", "اكيد" to "أكيد", "اكثر" to "أكثر", "اقل" to "أقل", "احسن" to "أحسن", "افضل" to "أفضل",
+        "اجمل" to "أجمل", "اكبر" to "أكبر", "اصغر" to "أصغر", "اسرع" to "أسرع", "ابدا" to "أبدا", "ايضا" to "أيضا", "اذا" to "إذا",
+        "الى" to "إلى", "هدا" to "هذا", "هذة" to "هذه", "هاذه" to "هذه", "ذالك" to "ذلك", "كدلك" to "كذلك", "اولا" to "أولا",
+        "اخرى" to "أخرى", "اخري" to "أخرى", "امس" to "أمس", "امام" to "أمام", "اهم" to "أهم", "اربعة" to "أربعة", "اسبوع" to "أسبوع",
+        "ارض" to "أرض", "اعرف" to "أعرف", "احب" to "أحب", "اريد" to "أريد", "ارجوك" to "أرجوك", "اشكرك" to "أشكرك",
+        "مدرسه" to "مدرسة", "جامعه" to "جامعة", "حياه" to "حياة", "الحياه" to "الحياة", "صلاه" to "صلاة", "الصلاه" to "الصلاة",
+        "مشكله" to "مشكلة", "المشكله" to "المشكلة", "سياره" to "سيارة", "السياره" to "السيارة", "ساعه" to "ساعة", "الساعه" to "الساعة",
+        "رساله" to "رسالة", "الرساله" to "الرسالة", "قصه" to "قصة", "القصه" to "القصة", "فكره" to "فكرة", "الفكره" to "الفكرة",
+        "مره" to "مرة", "كلمه" to "كلمة", "الكلمه" to "الكلمة", "جمله" to "جملة", "الجمله" to "الجملة", "دقيقه" to "دقيقة",
+        "الدقيقه" to "الدقيقة", "وقفه" to "وقفة", "رحله" to "رحلة", "الرحله" to "الرحلة", "عائله" to "عائلة", "العائله" to "العائلة",
+        "شركه" to "شركة", "الشركه" to "الشركة", "حكومه" to "حكومة", "الحكومه" to "الحكومة", "منطقه" to "منطقة", "المنطقه" to "المنطقة",
+        "اللذي" to "الذي", "اللذين" to "الذين", "لاكن" to "لكن", "لكنّ" to "لكنّ", "انشاء" to "إنشاء", "استخدام" to "استخدام",
+        "اسلوب" to "أسلوب", "اصبح" to "أصبح", "اصبحت" to "أصبحت", "اخبار" to "أخبار", "اخبرني" to "أخبرني", "اخبرته" to "أخبرته",
+        "انتبه" to "انتبه", "انتظر" to "انتظر", "اعتذر" to "أعتذر", "اشتري" to "أشتري", "اشوفك" to "أشوفك", "اكلم" to "أكلم",
     )
 
     /** أخطاء إملائية شائعة في الإنجليزية (تُطابَق بالأحرف الصغيرة وتُحفظ حالة الأحرف الكبيرة). */
@@ -110,10 +124,32 @@ object Words {
         "havent" to "haven't", "hasnt" to "hasn't", "werent" to "weren't", "hadnt" to "hadn't",
         "im" to "I'm", "ive" to "I've", "youre" to "you're", "theyre" to "they're", "thats" to "that's", "whats" to "what's",
         "theres" to "there's", "lets" to "let's", "i" to "I",
+        "adress" to "address", "agressive" to "aggressive", "apparantly" to "apparently", "basicly" to "basically",
+        "begining" to "beginning", "buisness" to "business", "calender" to "calendar", "cemetary" to "cemetery",
+        "collegue" to "colleague", "commited" to "committed", "comming" to "coming", "completly" to "completely",
+        "concious" to "conscious", "dissapear" to "disappear", "embarass" to "embarrass", "existance" to "existence",
+        "familar" to "familiar", "finaly" to "finally", "foward" to "forward", "gaurd" to "guard", "garantee" to "guarantee",
+        "happend" to "happened", "harrass" to "harass", "hieght" to "height", "immediatly" to "immediately",
+        "independant" to "independent", "intresting" to "interesting", "knowlege" to "knowledge", "lenght" to "length",
+        "millenium" to "millennium", "mispell" to "misspell", "noticable" to "noticeable", "occassion" to "occasion",
+        "occurence" to "occurrence", "persistant" to "persistent", "posession" to "possession", "prefered" to "preferred",
+        "publically" to "publicly", "realy" to "really", "reccomend" to "recommend", "relevent" to "relevant",
+        "religous" to "religious", "rythm" to "rhythm", "sincerly" to "sincerely", "succesful" to "successful",
+        "suprise" to "surprise", "tendancy" to "tendency", "tounge" to "tongue", "unfortunatly" to "unfortunately",
+        "useing" to "using", "vaccum" to "vacuum", "wouldve" to "would've", "couldve" to "could've", "shouldve" to "should've",
+        "whats" to "what's", "whos" to "who's", "hows" to "how's", "wheres" to "where's", "itll" to "it'll", "youll" to "you'll",
+        "theyll" to "they'll", "wasnt" to "wasn't", "aint" to "ain't", "yall" to "y'all", "gonna" to "gonna",
     )
 
     val AR_STARTERS: List<String> = listOf("السلام", "مرحبا", "كيف", "هل", "أنا", "شكرا", "ما", "لا")
     val EN_STARTERS: List<String> = listOf("I", "Hello", "Hi", "How", "Thanks", "The", "Can", "What")
+}
+
+/** تصحيح مقترح داخل جملة (يُعرض في نافذة التأكيد). kind: 1 شائع، 2 إملاء، 3 حالة أحرف، 4 تنسيق. */
+class Fix(val start: Int, val end: Int, val original: String, val options: List<String>, val kind: Int, val label: String = "") {
+    /** فهرس الخيار المختار؛ -1 يعني إبقاء الأصل. */
+    var choice = 0
+    fun chosen(): String = if (choice in options.indices) options[choice] else original
 }
 
 /**
@@ -310,7 +346,7 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
                 val k = e.first
                 if (k == p || k[0] != p[0] || abs(k.length - p.length) > maxD) continue
                 val d = osa(p, k, maxD)
-                if (d <= maxD) cands.add(Triple(d, idx, e.second))
+                if (d <= maxD) cands.add(Triple(d, abs(k.length - p.length) * 1000000 + idx, e.second))
             }
             cands.sortWith(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))
             for (c in cands) {
@@ -334,6 +370,184 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         val built = builtNext[k]
         if (built != null) for (w in built) if (out.size < n && !out.contains(w)) out.add(w)
         return out
+    }
+
+    // ===== تدقيق جملة كاملة (نافذة التأكيد) =====
+    private val exactSet: HashSet<String> by lazy {
+        val h = HashSet<String>()
+        for (p in arDict) h.add(p.second)
+        for (p in enDict) h.add(p.second)
+        h
+    }
+
+    private val exactByNorm: HashMap<String, MutableList<String>> by lazy {
+        val m = HashMap<String, MutableList<String>>()
+        for (p in arDict) {
+            val l = m.getOrPut(p.first) { ArrayList() }
+            if (!l.contains(p.second)) l.add(p.second)
+        }
+        m
+    }
+
+    private fun isWordCh(c: Char) = Character.isLetterOrDigit(c) || c in '\u064B'..'\u0652' || c == '\u0640'
+
+    /** أقرب كلمات القاموس لكلمة مجهولة (مسافة تحرير 1، أو 2 للطويلة الإنجليزية). */
+    private fun candidates(w: String, n: Int): List<String> {
+        val arabic = w[0].code in 0x0600..0x06FF
+        val dict = if (arabic) arDict else enDict
+        fun near(word: String): List<String> {
+            val p = norm(word)
+            if (p.length < 3) return emptyList()
+            val maxD = if (!arabic && p.length >= 7) 2 else 1
+            val found = ArrayList<Triple<Int, Int, String>>()
+            var idx = 0
+            for (e in dict) {
+                idx++
+                val k = e.first
+                if (k == p || k[0] != p[0] || abs(k.length - p.length) > maxD) continue
+                val d = osa(p, k, maxD)
+                if (d <= maxD) found.add(Triple(d, abs(k.length - p.length) * 1000000 + idx, e.second))
+            }
+            found.sortWith(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))
+            return found.map { it.third }.distinct().take(n)
+        }
+        val direct = near(w)
+        if (direct.isNotEmpty() || !arabic) return direct
+        // كلمة عربية بسابقة: نصحّح الباقي ونعيد السابقة (والمدرسه ← والمدرسة)
+        for (pf in prefixes) {
+            if (w.length - pf.length >= 3 && w.startsWith(pf)) {
+                val r = near(w.substring(pf.length))
+                if (r.isNotEmpty()) return r.map { pf + it }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun tokenFix(w: String, ts: Int, te: Int, atStart: Boolean): Fix? {
+        if (noFix.contains(w)) return null
+        if (w == "i") return Fix(ts, te, w, listOf("I"), 1)
+        if (w.length < 2 || w.any { it.isDigit() }) return null
+        if (noFix.contains(norm(w))) return null
+        val direct = fix(w)
+        if (direct != null) return Fix(ts, te, w, listOf(direct), 1)
+        val arabic = w[0].code in 0x0600..0x06FF
+        if (!arabic) {
+            if (w.length >= 2 && w.all { !it.isLetter() || it.isUpperCase() }) return null            // اختصار
+            if (w[0].isUpperCase() && !atStart) return null                                          // اسم علم
+            if (atStart && w[0].isLowerCase() && isKnown(w)) return Fix(ts, te, w, listOf(w.replaceFirstChar { it.uppercaseChar() }), 3)
+        }
+        if (arabic && w.length >= 4 && w.endsWith("ه") && !knownSet.contains(norm(w)) && knownSet.contains(norm(w.dropLast(1) + "ة"))) {
+            // كبيره ← كبيرة: الكلمة نفسها ليست في القاموس لكن صورتها بالتاء المربوطة فيه
+            val alt = exactByNorm[norm(w.dropLast(1) + "ة")]?.firstOrNull() ?: (w.dropLast(1) + "ة")
+            return Fix(ts, te, w, listOf(alt), 2)
+        }
+        if (isKnown(w)) {
+            if (arabic && w.length >= 3 && !exactSet.contains(w)) {
+                // مقبولة بعد توحيد الهمزات: نقترح الكتابة الصحيحة إن كانت وحيدة
+                val forms = exactByNorm[norm(w)]
+                if (forms != null && forms.size == 1 && forms[0] != w) return Fix(ts, te, w, listOf(forms[0]), 2)
+            }
+            return null
+        }
+        if (arabic && w.length <= 3) return null
+        if (!arabic && w.length < 4) return null
+        val c = candidates(w, 3)
+        return if (c.isEmpty()) null else Fix(ts, te, w, c, 2)
+    }
+
+    /** يفحص جملة ويرجع قائمة التصحيحات المقترحة مرتبة حسب الموضع. */
+    fun checkSentence(text: String): List<Fix> {
+        val out = ArrayList<Fix>()
+        val n = text.length
+        // تجاوز الروابط والبريد والوسوم وما يشبهها
+        val skip = BooleanArray(n)
+        var i = 0
+        while (i < n) {
+            if (text[i].isWhitespace()) { i++; continue }
+            var j = i
+            while (j < n && !text[j].isWhitespace()) j++
+            val chunk = text.substring(i, j)
+            val odd = chunk.any { it == '@' || it == '#' || it == '/' || it == '_' || it == '\\' } ||
+                chunk.contains("www.", true) || Regex("[\\p{L}\\d]\\.[\\p{L}\\d]").containsMatchIn(chunk)
+            if (odd) for (k in i until j) skip[k] = true
+            i = j
+        }
+        // كلمات
+        var firstToken = true
+        i = 0
+        while (i < n) {
+            if (!isWordCh(text[i]) || skip[i]) { i++; continue }
+            var j = i
+            while (j < n && !skip[j] && (isWordCh(text[j]) ||
+                    ((text[j] == '\'' || text[j] == '’') && j + 1 < n && j > i && text[j - 1].isLetter() && text[j + 1].isLetter()))) j++
+            val f = tokenFix(text.substring(i, j), i, j, firstToken)
+            if (f != null) out.add(f)
+            firstToken = false
+            i = j
+        }
+        // تنسيق: المسافات والترقيم
+        val puncts = "،؛؟!.,;:?"
+        val sp = Regex("[ \\t]+")
+        for (m in sp.findAll(text)) {
+            val a = m.range.first
+            val b = m.range.last + 1
+            if (skip[a] || a == 0 || b >= n) continue
+            if (text[b] in puncts && !text[a - 1].isWhitespace()) {
+                out.add(Fix(a, b, text.substring(a, b), listOf(""), 4, "مسافة قبل علامة الترقيم"))
+            } else if (b - a >= 2) {
+                out.add(Fix(a, b, text.substring(a, b), listOf(" "), 4, "مسافة زائدة"))
+            }
+        }
+        for (k in 0 until n - 1) {
+            if (skip[k]) continue
+            if (text[k] in "،؛,;:!؟?" && text[k + 1].isLetter() && !skip[k + 1]) {
+                if (text[k] == ':' && k > 0 && text[k - 1].isLetter() && k + 2 < n && text[k + 1] == '/') continue
+                out.add(Fix(k + 1, k + 1, "", listOf(" "), 4, "مسافة بعد علامة الترقيم"))
+            }
+        }
+        out.sortWith(compareBy<Fix>({ it.start }, { it.end }))
+        // إزالة التداخل
+        val clean = ArrayList<Fix>()
+        var last = -1
+        for (f in out) {
+            if (f.start >= last) { clean.add(f); last = maxOf(f.end, f.start + 0) }
+        }
+        return clean
+    }
+
+    // ===== المرادفات (للكاتب) =====
+    private val synMap: HashMap<String, MutableList<String>> by lazy {
+        val m = HashMap<String, MutableList<String>>()
+        for (line in readAsset("synonyms.txt")) {
+            val i = line.indexOf(':')
+            if (i <= 0) continue
+            val group = (listOf(line.substring(0, i).trim()) + line.substring(i + 1).trim().split(" ")).filter { it.isNotEmpty() }
+            for (w in group) {
+                val k = norm(w)
+                val l = m.getOrPut(k) { ArrayList() }
+                for (o in group) if (norm(o) != k && !l.contains(o)) l.add(o)
+            }
+        }
+        m
+    }
+
+    /** مرادفات كلمة (تدعم السوابق العربية و/ف/ب/ل/ك/ال)، وتحفظ الحرف الكبير في الإنجليزية. */
+    fun synonyms(word: String, n: Int): List<String> {
+        val k = norm(word)
+        if (k.isEmpty()) return emptyList()
+        val direct = synMap[k]
+        if (direct != null) {
+            return if (word[0].isUpperCase()) direct.map { it.replaceFirstChar { c -> c.uppercaseChar() } }.take(n) else direct.take(n)
+        }
+        if (k[0].code in 0x0600..0x06FF) {
+            for (pf in prefixes) {
+                if (k.length - pf.length >= 3 && k.startsWith(pf)) {
+                    val r = synMap[k.substring(pf.length)]
+                    if (r != null) return r.map { pf + it }.take(n)
+                }
+            }
+        }
+        return emptyList()
     }
 
     /** يحمّل القواميس في خيط خلفي كي لا يتأخر أول اقتراح. */

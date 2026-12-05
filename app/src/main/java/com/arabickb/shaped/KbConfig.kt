@@ -72,6 +72,8 @@ data class KbConfig(
     val wDialogue: Boolean,  // كاتب: متابعة شرطة الحوار في السطر الجديد
     val wIndent: Int,        // كاتب: مسافة بادئة تلقائية للفقرة الجديدة (عدد المسافات)
     val wGoal: Int,          // كاتب: هدف الكلمات اليومي (0 = بدون)
+    val wSprint: Int,        // كاتب: مدة سباق الكتابة بالدقائق
+    val fixMode: Int,        // التصحيح: 0 إيقاف، 1 تلقائي فوري، 2 نافذة تأكيد عند نهاية الجملة
 ) {
     val amoled: Boolean get() = themeMode == 3
 
@@ -92,6 +94,7 @@ data class KbConfig(
             fun gi(k: String, d: Int): Int = ov?.get(k) ?: p.getInt(k, d)
             fun gb(k: String, d: Boolean): Boolean = if (ov != null && ov.containsKey(k)) ov[k] == 1 else p.getBoolean(k, d)
             fun has(k: String): Boolean = (ov != null && ov.containsKey(k)) || p.contains(k)
+            val fixModeV = gi("fixmode", if (gb("autofix", true)) 1 else 0)
             val mode = gi("theme", 0)
             val phone = Screen.isPhone(ctx)
             val landscape = Screen.isLandscape(ctx)
@@ -157,7 +160,7 @@ data class KbConfig(
                 splitGap = gi("splitgap", 20),
                 wrapLen = gi("wrap", 0),
                 suggest = suggestOn,
-                autoFix = gb("autofix", true),
+                autoFix = fixModeV == 1,
                 cKey = opt(p, "c_key"),
                 cFunc = opt(p, "c_func"),
                 cBg = opt(p, "c_bg"),
@@ -186,6 +189,8 @@ data class KbConfig(
                 wDialogue = gb("w_dialogue", true),
                 wIndent = gi("w_indent", 0),
                 wGoal = gi("w_goal", 0),
+                wSprint = gi("w_sprint", 15),
+                fixMode = fixModeV,
             )
         }
     }

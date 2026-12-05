@@ -33,6 +33,7 @@ interface ToolsActions {
     fun isSuggestOn(): Boolean
     fun convertSelection()
     fun convertDigits()
+    fun proofread()
     fun openSettings()
 }
 
@@ -69,6 +70,7 @@ class ToolsPanel(
             TileDef({ Ic.TXT_UP }, { "أحرف كبيرة" }, { false }) { actions.changeCase(0) },
             TileDef({ Ic.TXT_LOW }, { "أحرف صغيرة" }, { false }) { actions.changeCase(1) },
             TileDef({ Ic.TXT_CAP }, { "أول حرف كبير" }, { false }) { actions.changeCase(2) },
+            TileDef({ Ic.PROOF }, { "تدقيق الجملة" }, { false }) { actions.proofread() },
             TileDef({ Ic.SWAP }, { "تحويل المحدد" }, { false }) { actions.convertSelection() },
             TileDef({ Ic.DIGITS }, { "تحويل الأرقام" }, { false }) { actions.convertDigits() },
             TileDef(
