@@ -263,6 +263,20 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** يعرض حجم القواميس وما تعلّمه الكيبورد. */
+    private fun dictStats() {
+        fun count(name: String): Int = try {
+            assets.open(name).bufferedReader(Charsets.UTF_8).useLines { seq -> seq.count { l -> l.isNotBlank() && !l.startsWith("#") } }
+        } catch (e: Exception) {
+            0
+        }
+        val learned = Suggester(prefs).learnedCount()
+        val msg = "العربية: ${count("words_ar.txt")} كلمة\nالإنجليزية: ${count("words_en.txt")} كلمة\n" +
+            "تنبؤ الكلمة التالية: ${count("next_ar.txt") + count("next_en.txt")} سطراً\nمرادفات: ${count("synonyms.txt")} مجموعة\n" +
+            "إيموجي مقترحة بالكلمات: ${count("emoji_keywords.txt")} رمزاً\nكلمات تعلّمها الكيبورد منك: $learned"
+        AlertDialog.Builder(this).setTitle("إحصاءات القاموس").setMessage(msg).setPositiveButton("حسناً", null).show()
+    }
+
     private fun learnedDialog() {
         val sug = Suggester(prefs)
         val et = EditText(this).apply {
@@ -496,7 +510,7 @@ class MainActivity : AppCompatActivity() {
             LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(14), dp(18), dp(2))
-                addView(TextView(ctx).apply { text = "⌨  كيبورد عربي محوّل"; textSize = 22f; setTypeface(typeface, Typeface.BOLD) })
+                addView(TextView(ctx).apply { text = "⌨  mitoboard"; textSize = 22f; setTypeface(typeface, Typeface.BOLD) })
                 addView(TextView(ctx).apply { text = "الإعدادات: افتح قسماً من القائمة أدناه، والمعاينة تتحدث فوراً"; textSize = 12.5f; setTextColor(cOnVar) })
             },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
@@ -615,14 +629,46 @@ class MainActivity : AppCompatActivity() {
             spinner("شكل الأرقام", "digits", listOf("1 2 3 (لاتيني)", "١ ٢ ٣ (عربي)", "۱ ۲ ۳ (فارسي)", "حسب اللغة (عربي مع العربية، لاتيني مع الإنجليزية)"), 3)
         }
 
-        section("الكتابة الذكية والقاموس", "🧠", false) {
-            sw("اقتراح الكلمات (يتعلم من كتابتك ويحفظ ذلك على جهازك فقط)", "suggest", true)
+        section("الاقتراح والتصحيح الذكي", "🧠", false) {
+            sw("اقتراح الكلمات", "suggest", true)
+            sw("فهم سياق الجملة: يرتّب الاقتراحات والتصحيحات حسب الكلمات السابقة", "s_context", true)
+            sw("اقتراح الكلمة التالية بعد المسافة", "s_nextword", true)
+            sw("اقتراح إيموجي مناسب للكلمة 😀", "s_emoji", true)
+            sw("التعلّم من كتابتي (يُحفظ على جهازك فقط)", "s_learn", true)
+            slider("عدد الاقتراحات في الصف (أقل من 3 = تلقائي)", "s_max", 0, 6, 0, "")
+            slider("حجم خط الاقتراحات (أقل من 11 = تلقائي)", "s_size", 0, 22, 0, "")
             cur.addView(subhead("التصحيح التلقائي"))
             spinner("نمط التصحيح", "fixmode", listOf("إيقاف", "تلقائي فوري أثناء الكتابة", "نافذة تأكيد عند نهاية الجملة"), if (prefs.getBoolean("autofix", true)) 1 else 0)
             cur.addView(body("«تلقائي فوري» يصحح الأخطاء الشائعة (هاذا ← هذا، dont ← don't) عند المسافة، واضغط حذف للتراجع. «نافذة تأكيد» لا يغيّر شيئاً وحده: عند كتابة . ! ؟ تظهر نافذة تعرض الجملة بأخطائها وتحتها الجملة المصححة، فتؤكد أو تلغي أو تختار التصحيح لكل خطأ. وزر «تدقيق الجملة» في الأدوات وفي شريط الكاتب يعمل في كل الأنماط."))
-            sw("أول حرف كبير تلقائياً في الإنجليزية", "autocap", true)
+            cur.addView(subhead("ما الذي يفحصه التدقيق؟"))
+            sw("قواعد السياق: a/an، then/than، its/it's، your/you're، their/there، أن/إن، على/علي…", "fx_context", true)
+            sw("اقتراح الإملاء من القاموس للكلمات المجهولة (مع ترجيح السياق)", "fx_spell", true)
+            sw("الهمزات والتاء المربوطة والألف المقصورة", "fx_hamza", true)
+            sw("أول حرف كبير في الجملة الإنجليزية", "fx_case", true)
+            sw("الكلمات المكررة", "fx_dup", true)
+            sw("المسافات وعلامات الترقيم", "fx_spaces", true)
+            cur.addView(subhead("الكتابة"))
+            sw("أول حرف كبير تلقائياً أثناء الكتابة (الإنجليزية)", "autocap", true)
             sw("مسافتان تعطيان نقطة", "dspace", true)
+            sw("تطبيق قواعد الكاتب (، ؛ ؟ … —) في كل التطبيقات لا في وضع الكاتب فقط", "typo_global", false)
             slider("تقسيم الأسطر الطويلة: عدد الأحرف في السطر (0 = معطّل)", "wrap", 0, 120, 0, "")
+            cur.addView(subhead("اختصارات النص"))
+            sw("تفعيل الاختصارات", "sc_on", true)
+            cur.addView(body("سطر لكل اختصار بصيغة: اختصار=النص الكامل. عند كتابة الاختصار ثم مسافة يتحوّل إلى النص."))
+            val scEdit = EditText(ctx).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                minLines = 3; gravity = Gravity.TOP
+                setText(prefs.getString("shortcuts", "") ?: "")
+            }
+            cur.addView(scEdit, lp())
+            cur.addView(btn("حفظ الاختصارات") {
+                edit { putString("shortcuts", scEdit.text.toString().trim()) }
+                Toast.makeText(ctx, "تم الحفظ", Toast.LENGTH_SHORT).show()
+            }, lp())
+            cur.addView(btn("إضافة أمثلة جاهزة") {
+                scEdit.append((if (scEdit.text.isNotEmpty()) "\n" else "") + "سع=السلام عليكم ورحمة الله وبركاته\nجز=جزاك الله خيراً\nانش=إن شاء الله\nتصبح=تصبح على خير\nomw=on my way\nbtw=by the way\nty=thank you")
+            }, lp())
+            cur.addView(subhead("قاموسي"))
             cur.addView(body("نصيحة: اضغط مطوّلاً على اقتراح بين علامتي اقتباس لإضافته إلى قاموسك الشخصي، أو على كلمة تعلّمها الكيبورد لحذفها."))
             cur.addView(body("قاموسي الشخصي: كلمات تُقترح دائماً بأولوية عالية (كلمة في كل سطر)"))
             val personalEdit = EditText(ctx).apply {
@@ -637,6 +683,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(ctx, "تم الحفظ", Toast.LENGTH_SHORT).show()
             }, lp())
             cur.addView(btn("عرض وتعديل الكلمات التي تعلّمها الكيبورد") { learnedDialog() }, lp())
+            cur.addView(btn("إحصاءات القاموس") { dictStats() }, lp())
             cur.addView(btn("مسح كل ما تعلّمه الكيبورد") {
                 Suggester(prefs).clear()
                 edit { }
@@ -780,8 +827,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         section("عن التطبيق", "ℹ", false) {
-            cur.addView(body("كيبورد عربي محوّل — الإصدار 6.2"))
-            cur.addView(body("الجديد: شاشة تعديل الحجم بالسحب، معرض ثيمات بأكثر من 35 ثيماً، أيقونات أدوات مرسومة، ساعة حيّة، زر يد واحدة يعرض حالته، قاموس أكبر بكثير بالعربية والإنجليزية مع تنبؤ بالكلمة التالية وتصحيح للأخطاء، وأدوات جديدة لتحويل النص المحدّد والأرقام."))
+            cur.addView(body("mitoboard — الإصدار 7.0"))
+            cur.addView(body("الجديد في 7.0: اسم وأيقونة جديدان، قاموس نحو 20 ألف كلمة لكل لغة، فهم سياق الجملة في الاقتراح والتصحيح (ثلاثيات من كتابتك + قواعد a/an وأن/إن)، إيموجي مقترحة، اختصارات نص، نافذة تأكيد التصحيح، وتبديلات كثيرة في قسم الاقتراح والتصحيح الذكي."))
             cur.addView(body("الخصوصية: كل ما يتعلمه الكيبورد يبقى على جهازك فقط."))
         }
 

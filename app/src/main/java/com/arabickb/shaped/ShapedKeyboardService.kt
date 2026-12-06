@@ -86,7 +86,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private val uiHandler = Handler(Looper.getMainLooper())
     private val counterRunnable = Runnable { refreshCounter() }
 
-    private class Sug(val text: String, val typed: Boolean, val syn: Boolean = false)
+    private class Sug(val text: String, val typed: Boolean, val syn: Boolean = false, val emoji: Boolean = false)
 
     /** موضع الجملة المراد تدقيقها: في المخزن المنطقي (الوضع المعكوس) أو في الحقل. */
     private class ProofCtx(val active: Boolean, val start: Int, val original: String, val trailing: String)
@@ -348,10 +348,10 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             visibility = if (cfg.suggest) View.VISIBLE else View.GONE
         }
         sugViews.clear()
-        val nSug = if (cfg.compactTop) 4 else if (cfg.phone) 3 else 5
+        val nSug = if (cfg.sugCount in 3..6) cfg.sugCount else if (cfg.compactTop) 4 else if (cfg.phone) 3 else 5
         for (i in 0 until nSug) {
             val tv = TextView(this).apply {
-                textSize = if (cfg.phone) 15f else 17f
+                textSize = if (cfg.sugSize in 11..22) cfg.sugSize.toFloat() else if (cfg.phone) 15f else 17f
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setTextColor(pal.text)
@@ -594,13 +594,34 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         return wordAtEnd(rest.trimEnd())
     }
 
+    /** الكلمة التي قبل الكلمة السابقة (للسياق الثلاثي)، ضمن الجملة نفسها. */
+    private fun prevWord2(): String {
+        val t = beforeText()
+        val cur = wordAtEnd(t)
+        val rest = t.substring(0, t.length - cur.length)
+        if (rest.isEmpty() || !rest.last().isWhitespace()) return ""
+        val r = rest.trimEnd()
+        val p1 = wordAtEnd(r)
+        if (p1.isEmpty()) return ""
+        val r2 = r.substring(0, r.length - p1.length)
+        if (r2.isEmpty() || !r2.last().isWhitespace()) return ""
+        return wordAtEnd(r2.trimEnd())
+    }
+
     /** عند إنهاء كلمة بمسافة: تصحيح الخطأ الشائع، وتعلّم الكلمة وتتابعها. */
     private fun finishWord() {
         val w = wordAtEnd(logical)
         if (w.isEmpty()) return
         val prev = prevWord()
+        val prev2 = prevWord2()
         var out = w
-        if (cfg.autoFix) {
+        val sc = suggester.expand(w)
+        if (sc != null) {
+            logical.setLength(logical.length - w.length)
+            logical.append(sc)
+            out = sc
+            lastFix = Pair(w, sc)
+        } else if (cfg.autoFix) {
             val f = suggester.fix(w)
             if (f != null) {
                 logical.setLength(logical.length - w.length)
@@ -612,6 +633,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         if (cfg.suggest && out.length >= 2) {
             suggester.learn(out)
             suggester.learnPair(prev, out)
+            suggester.learnTriple(prev2, prev, out)
         }
     }
 
@@ -638,13 +660,22 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             val w = currentWord()
             if (w.isNotEmpty()) {
                 if (w.length >= 2 && !suggester.isKnown(w)) items.add(Sug(w, true))
-                for (s in suggester.suggest(w, sugViews.size)) if (items.size < sugViews.size) items.add(Sug(s, false))
+                val c1 = if (cfg.ctxOn) prevWord() else ""
+                val c2 = if (cfg.ctxOn) prevWord2() else ""
+                for (s in suggester.suggest(w, sugViews.size, c1, c2)) if (items.size < sugViews.size) items.add(Sug(s, false))
+                if (cfg.emojiSug) {
+                    val em = suggester.emojiFor(w)
+                    if (em.isNotEmpty() && sugViews.isNotEmpty()) {
+                        val e = Sug(em[0], false, false, true)
+                        if (items.size >= sugViews.size) items[items.size - 1] = e else items.add(e)
+                    }
+                }
             } else {
                 val prev = prevWord()
                 val bt = beforeText()
                 if (prev.isNotEmpty() || (bt.isNotEmpty() && bt.last().isWhitespace())) {
                     val p = if (prev.isNotEmpty()) prev else wordAtEnd(bt.trimEnd())
-                    if (p.isNotEmpty()) for (s in suggester.nextWords(p, sugViews.size)) items.add(Sug(s, false))
+                    if (p.isNotEmpty()) for (s in suggester.nextWords(p, sugViews.size, if (cfg.ctxOn && prev.isNotEmpty()) prevWord2() else "")) items.add(Sug(s, false))
                 }
                 // بداية حقل أو جملة: كلمات افتتاحية شائعة
                 val tt = bt.trimEnd()
@@ -663,8 +694,10 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
 
     private fun applySuggestion(sg: Sug) {
         if (sg.syn) { applySynonym(sg.text); return }
+        if (sg.emoji) { applyEmoji(sg.text); return }
         if (active() && !deferred && !segmentIntact()) resetSegment()
         val prev = prevWord()
+        val prev2 = prevWord2()
         val w = currentWord()
         lastFix = null
         if (active()) {
@@ -679,9 +712,16 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         if (cfg.suggest) {
             suggester.learn(sg.text, if (sg.typed) 2 else 1)
             suggester.learnPair(prev, sg.text)
+            suggester.learnTriple(prev2, prev, sg.text)
         }
         spaceFromSuggestion = true
         updateSuggestions()
+    }
+
+    /** إيموجي مقترحة: تنهي الكلمة الحالية ثم تُدرج الإيموجي بعدها. */
+    private fun applyEmoji(e: String) {
+        onText(" ")
+        onText(e)
     }
 
     /** ضغطة مطوّلة على اقتراح: إضافة الكلمة المكتوبة لقاموسك، أو حذف كلمة متعلَّمة. */
@@ -722,19 +762,21 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         lastFix = null
         val afterSug = spaceFromSuggestion
         spaceFromSuggestion = false
-        if (writer && writerTypography(text)) return
+        if ((writer || cfg.typoGlobal) && writerTypography(text)) return
         if (!active()) {
             val ic = currentInputConnection
-            if (text == " " && !rawField && (cfg.suggest || cfg.autoFix)) {
+            if (text == " " && !rawField && (cfg.suggest || cfg.autoFix || cfg.shortcutsOn)) {
                 val w = currentWord()
                 if (w.isNotEmpty()) {
                     val prev = prevWord()
-                    val f = if (cfg.autoFix) suggester.fix(w) else null
+                    val prev2 = prevWord2()
+                    val f = suggester.expand(w) ?: (if (cfg.autoFix) suggester.fix(w) else null)
                     if (f != null) { ic?.deleteSurroundingText(w.length, 0); ic?.commitText(f, 1) }
                     val done = f ?: w
                     if (cfg.suggest && done.length >= 2) {
                         suggester.learn(done)
                         suggester.learnPair(prev, done)
+                        suggester.learnTriple(prev2, prev, done)
                     }
                 }
             }

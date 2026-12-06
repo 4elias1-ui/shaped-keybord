@@ -159,3 +159,152 @@ upon: a
 a: time lot little few
 the: first best same only
 once upon: a
+# --- extra context pairs ---
+i: would think really just don't can't
+i'm: not going so sorry sure
+i've: been got never
+i'll: be see let call
+i'd: like love say
+you: can are have know should
+you're: welcome right going
+we: can should need will
+they: are have were
+it's: not a good
+it: is was would
+that's: not what
+that: is was would
+this: is will
+there: is are was
+here: is are
+what: is are do about
+how: are do about many
+when: is are do
+where: is are do
+why: is are do not
+who: is are was
+which: one is
+can: you i we
+could: you i be
+would: you be like
+should: be i we
+will: be you do
+might: be have
+must: be have
+may: i be
+shall: we i
+do: you not it
+does: it not
+did: you not
+don't: know want have worry
+doesn't: matter know
+didn't: know want
+can't: wait believe
+won't: be
+isn't: it
+aren't: you
+wasn't: me
+have: a to been
+has: a been
+had: a to
+having: a
+be: able a
+been: a to
+being: a
+am: i
+is: it a
+are: you
+was: a
+were: you
+a: lot few little bit
+an: hour
+the: same best first
+to: be the
+of: course
+in: the
+on: the
+at: the
+for: the
+with: you
+without: you
+about: it
+after: that
+before: i
+because: i of
+if: you
+when: i
+while: i
+until: i
+unless: you
+though: i
+although: i
+however: i
+therefore: i
+so: much that far
+but: i it
+and: i then
+or: not
+not: sure only
+no: problem way
+yes: i
+okay: i
+sure: thing
+maybe: i later
+please: let send
+thanks: for
+thank: you
+sorry: for
+hello: how
+hi: there
+hey: there
+bye: bye
+good: morning evening luck
+nice: to
+great: job
+see: you
+talk: to
+call: me
+text: me
+let: me us
+tell: me
+ask: me
+give: me
+show: me
+take: care
+make: sure
+get: back
+go: to
+come: on
+look: at
+looking: forward
+wait: for
+waiting: for
+thinking: about
+going: to
+want: to
+need: to
+try: to
+love: you
+miss: you
+like: it
+hope: you
+wish: you
+happy: birthday
+merry: christmas
+have: a
+see: you
+right: now
+as: soon
+soon: as
+last: night
+next: week
+this: week
+every: day
+all: the
+each: other
+one: of
+some: of
+many: of
+most: of
+more: than
+less: than
+better: than

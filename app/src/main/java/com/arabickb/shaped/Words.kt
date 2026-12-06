@@ -161,6 +161,7 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
     private val personal = LinkedHashSet<String>()
     private val noFix = HashSet<String>()
     private val bigrams = HashMap<String, Int>()
+    private val trigrams = HashMap<String, Int>()
 
     init {
         for (line in (prefs.getString("learned", "") ?: "").split("\n")) {
@@ -173,7 +174,13 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
             val parts = line.split("\t")
             if (parts.size == 2 && parts[0].isNotEmpty()) bigrams[parts[0]] = parts[1].toIntOrNull() ?: 1
         }
+        for (line in (prefs.getString("trigrams", "") ?: "").split("\n")) {
+            val parts = line.split("\t")
+            if (parts.size == 2 && parts[0].isNotEmpty()) trigrams[parts[0]] = parts[1].toIntOrNull() ?: 1
+        }
     }
+
+    private fun flag(k: String, d: Boolean = true): Boolean = prefs.getBoolean(k, d)
 
     private fun clean(s: String): String = s.filter { !(it in '\u064B'..'\u0652' || it == '\u0640') }
 
@@ -288,7 +295,10 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         return prev[m]
     }
 
-    fun suggest(prefix: String, n: Int): List<String> {
+    fun suggest(prefix: String, want: Int, prev: String = "", prev2: String = ""): List<String> {
+        val ctxSet = contextSet(prev, prev2)
+        // مع السياق نجمع مرشّحين أكثر ثم نرجّح المتوقَّعين بعد الكلمة السابقة
+        val n = if (ctxSet.isNotEmpty()) maxOf(want, 14) else want
         val cl = clean(prefix)
         val p = norm(cl)
         if (p.isEmpty()) return emptyList()
@@ -354,15 +364,31 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
                 if (seen.add(norm(c.third))) out.add(fmt(c.third))
             }
         }
-        return out
+        if (ctxSet.isNotEmpty() && out.size > 1) {
+            val boosted = out.filter { norm(it) in ctxSet }
+            if (boosted.isNotEmpty()) {
+                val rest = out.filter { norm(it) !in ctxSet }
+                out.clear()
+                out.addAll(boosted)
+                out.addAll(rest)
+            }
+        }
+        return if (out.size > want) ArrayList(out.subList(0, want)) else out
     }
 
-    /** الكلمات التي تلي عادةً الكلمة prev: أولاً من كتابتك، ثم من القاموس المضمّن. */
-    fun nextWords(prev: String, n: Int): List<String> {
+    /** الكلمات المتوقَّعة بعد prev: ثلاثيات كتابتك، ثم ثنائياتها، ثم القاموس المضمّن. */
+    private fun nextRaw(prev: String, n: Int, prev2: String): List<String> {
         val k = norm(prev)
         if (k.isEmpty()) return emptyList()
-        val pre = k + "\u0001"
         val out = ArrayList<String>()
+        if (prev2.isNotEmpty()) {
+            val pre3 = norm(prev2) + "\u0001" + k + "\u0001"
+            val tri = trigrams.entries.filter { it.key.startsWith(pre3) }
+                .sortedByDescending { it.value }
+                .map { it.key.substring(pre3.length) }
+            for (w in tri) if (out.size < n && !out.contains(w)) out.add(w)
+        }
+        val pre = k + "\u0001"
         val mine = bigrams.entries.filter { it.key.startsWith(pre) }
             .sortedByDescending { it.value }
             .map { it.key.substring(pre.length) }
@@ -370,6 +396,15 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         val built = builtNext[k]
         if (built != null) for (w in built) if (out.size < n && !out.contains(w)) out.add(w)
         return out
+    }
+
+    fun nextWords(prev: String, n: Int, prev2: String = ""): List<String> =
+        if (flag("s_nextword")) nextRaw(prev, n, if (flag("s_context")) prev2 else "") else emptyList()
+
+    /** كلمات يُتوقَّع أن تلي prev، مطبَّعة، لترجيح الاقتراحات والتصحيحات بالسياق. */
+    private fun contextSet(prev: String, prev2: String): Set<String> {
+        if (prev.isEmpty() || !flag("s_context")) return emptySet()
+        return nextRaw(prev, 30, prev2).map { norm(it) }.toSet()
     }
 
     // ===== تدقيق جملة كاملة (نافذة التأكيد) =====
@@ -391,10 +426,11 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
 
     private fun isWordCh(c: Char) = Character.isLetterOrDigit(c) || c in '\u064B'..'\u0652' || c == '\u0640'
 
-    /** أقرب كلمات القاموس لكلمة مجهولة (مسافة تحرير 1، أو 2 للطويلة الإنجليزية). */
-    private fun candidates(w: String, n: Int): List<String> {
+    /** أقرب كلمات القاموس لكلمة مجهولة (مسافة تحرير 1، أو 2 للإنجليزية الطويلة)؛ يُرجَّح ما يلائم الكلمة السابقة. */
+    private fun candidates(w: String, n: Int, prev: String = ""): List<String> {
         val arabic = w[0].code in 0x0600..0x06FF
         val dict = if (arabic) arDict else enDict
+        val ctx = contextSet(prev, "")
         fun near(word: String): List<String> {
             val p = norm(word)
             if (p.length < 3) return emptyList()
@@ -408,7 +444,7 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
                 val d = osa(p, k, maxD)
                 if (d <= maxD) found.add(Triple(d, abs(k.length - p.length) * 1000000 + idx, e.second))
             }
-            found.sortWith(compareBy<Triple<Int, Int, String>>({ it.first }, { it.second }))
+            found.sortWith(compareBy<Triple<Int, Int, String>>({ it.first }, { if (norm(it.third) in ctx) 0 else 1 }, { it.second }))
             return found.map { it.third }.distinct().take(n)
         }
         val direct = near(w)
@@ -423,7 +459,75 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         return emptyList()
     }
 
-    private fun tokenFix(w: String, ts: Int, te: Int, atStart: Boolean): Fix? {
+    // ----- قواعد السياق (تُفعَّل من الإعدادات: fx_context) -----
+    private class Tok(val start: Int, val end: Int, val text: String)
+
+    private val anSounds = setOf("hour", "hours", "hourly", "honest", "honesty", "honor", "honour", "heir", "heiress", "heirloom")
+    private val aSounds = setOf("one", "once", "user", "users", "use", "used", "useful", "usual", "usually", "unit", "units", "united", "uniform", "unique", "union", "universe", "universal", "university", "universities", "european", "utility", "unicorn", "unanimous", "ubiquitous")
+    private val compWords = setOf("more", "less", "better", "worse", "rather", "other", "bigger", "smaller", "larger", "faster", "slower", "higher", "lower", "older", "younger", "stronger", "easier", "harder", "greater", "longer", "shorter", "taller", "cheaper", "happier", "further", "farther", "earlier", "later")
+    private val modalSet = setOf("could", "should", "would", "must", "might", "may")
+    private val tooNext = setOf("much", "many", "late", "early", "bad", "big", "small", "little", "long", "far", "hard", "soon")
+    private val itsNext = setOf("a", "an", "the", "not", "been", "very", "so", "too", "going", "really", "just", "also", "about", "getting", "my", "time", "okay", "ok", "fine", "true")
+    private val yourNext = setOf("welcome", "going", "not", "a", "an", "being", "very", "so", "too", "really", "gonna")
+    private val theirNext = setOf("is", "are", "was", "were", "will")
+    private val thereNext = setOf("own", "house", "car", "home", "friends", "family", "parents", "mom", "dad", "way", "work", "job", "phone")
+    private val dupOk = setOf("had", "that", "is", "do", "can", "no", "bye", "so", "very", "ha", "yes", "well", "going", "جدا", "يا", "لا", "ها", "اه", "هههه", "ههه")
+    private val anSet = setOf("ان", "انه", "انها", "انهم", "انك", "اننا", "اني", "انكم", "انهن")
+    private val saidBefore = setOf("قال", "قالت", "قالوا", "يقول", "تقول", "يقولون", "اكد", "اكدت", "اعلن", "اعلنت", "صرح", "صرحت", "ذكر", "ذكرت", "وقال", "فقال")
+    private val knowBefore = setOf("اعتقد", "اظن", "اعرف", "اعلم", "ارى", "اري", "اتمنى", "ارجو", "اريد", "اشعر", "احس", "تاكد", "يبدو", "واضح", "اكيد", "يجب", "لازم", "ممكن", "يمكن", "اخبرني", "اعلمني", "علمت", "عرفت", "ظننت", "اعتقدت", "رايت", "شعرت", "اتوقع")
+
+    private fun needsAn(next: String): Boolean {
+        val w = next.lowercase()
+        if (w in anSounds) return true
+        if (w in aSounds) return false
+        if (w.startsWith("eu")) return false
+        if (w.startsWith("uni") && w.length > 3 && w[3] in "fvclqost") return false
+        return w[0] in "aeiou"
+    }
+
+    private fun contextFix(t: List<Tok>, i: Int): Fix? {
+        val tok = t[i]
+        val w = tok.text
+        val lw = w.lowercase()
+        val prev = if (i > 0) t[i - 1].text.lowercase() else ""
+        val nextTok = t.getOrNull(i + 1)
+        val next = nextTok?.text?.lowercase() ?: ""
+        fun cap(x: String) = if (w[0].isUpperCase()) x.replaceFirstChar { it.uppercaseChar() } else x
+        fun mk(rep: String, label: String) = Fix(tok.start, tok.end, w, listOf(rep), 5, label)
+        if (w[0].code < 0x250) {
+            when (lw) {
+                "a", "an" -> if (nextTok != null && next.length >= 1 && next.none { it.isDigit() } && !(next.length > 1 && nextTok.text.all { it.isUpperCase() })) {
+                    val an = needsAn(next)
+                    if (lw == "a" && an) return mk(cap("an"), "a ← an (قبل صوت متحرك)")
+                    if (lw == "an" && !an) return mk(cap("a"), "an ← a (قبل صوت ساكن)")
+                }
+                "of" -> if (prev in modalSet) return mk("have", "$prev of ← $prev have")
+                "then" -> if (prev in compWords) return mk(cap("than"), "$prev then ← $prev than")
+                "to" -> if (next in tooNext) return mk(cap("too"), "to $next ← too $next")
+                "its" -> if (next in itsNext) return mk(cap("it's"), "its ← it's (it is)")
+                "your" -> if (next in yourNext) return mk(cap("you're"), "your ← you're (you are)")
+                "their" -> if (next in theirNext) return mk(cap("there"), "their ← there")
+                "there" -> if (next in thereNext) return mk(cap("their"), "there ← their (ملكية)")
+                "loose" -> if (next == "weight" || next == "track" || next == "control") return mk(cap("lose"), "loose ← lose")
+            }
+            return null
+        }
+        val n = norm(w)
+        if (n == "علي" && w != "على" && next.startsWith("ال")) return mk("على", "علي ← على (حرف جر)")
+        if (n == "الي" && w != "إلى" && next.startsWith("ال")) return mk("إلى", "الي ← إلى (حرف جر)")
+        if (n in anSet && w[0] == 'ا') {
+            val pn = if (i > 0) norm(t[i - 1].text) else ""
+            val hamza = when {
+                i == 0 || pn in saidBefore -> "إ"
+                pn in knowBefore -> "أ"
+                else -> null
+            }
+            if (hamza != null) return mk(hamza + w.substring(1), "همزة ${if (hamza == "إ") "إنّ" else "أنّ"} حسب السياق")
+        }
+        return null
+    }
+
+    private fun tokenFix(w: String, ts: Int, te: Int, atStart: Boolean, prev: String): Fix? {
         if (noFix.contains(w)) return null
         if (w == "i") return Fix(ts, te, w, listOf("I"), 1)
         if (w.length < 2 || w.any { it.isDigit() }) return null
@@ -434,24 +538,27 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         if (!arabic) {
             if (w.length >= 2 && w.all { !it.isLetter() || it.isUpperCase() }) return null            // اختصار
             if (w[0].isUpperCase() && !atStart) return null                                          // اسم علم
-            if (atStart && w[0].isLowerCase() && isKnown(w)) return Fix(ts, te, w, listOf(w.replaceFirstChar { it.uppercaseChar() }), 3)
+            if (atStart && w[0].isLowerCase() && isKnown(w) && flag("fx_case")) {
+                return Fix(ts, te, w, listOf(w.replaceFirstChar { it.uppercaseChar() }), 3)
+            }
         }
-        if (arabic && w.length >= 4 && w.endsWith("ه") && !knownSet.contains(norm(w)) && knownSet.contains(norm(w.dropLast(1) + "ة"))) {
+        if (arabic && flag("fx_hamza") && w.length >= 4 && w.endsWith("ه") && !knownSet.contains(norm(w)) && knownSet.contains(norm(w.dropLast(1) + "ة"))) {
             // كبيره ← كبيرة: الكلمة نفسها ليست في القاموس لكن صورتها بالتاء المربوطة فيه
             val alt = exactByNorm[norm(w.dropLast(1) + "ة")]?.firstOrNull() ?: (w.dropLast(1) + "ة")
             return Fix(ts, te, w, listOf(alt), 2)
         }
         if (isKnown(w)) {
-            if (arabic && w.length >= 3 && !exactSet.contains(w)) {
+            if (arabic && flag("fx_hamza") && w.length >= 3 && !exactSet.contains(w)) {
                 // مقبولة بعد توحيد الهمزات: نقترح الكتابة الصحيحة إن كانت وحيدة
                 val forms = exactByNorm[norm(w)]
                 if (forms != null && forms.size == 1 && forms[0] != w) return Fix(ts, te, w, listOf(forms[0]), 2)
             }
             return null
         }
+        if (!flag("fx_spell")) return null
         if (arabic && w.length <= 3) return null
         if (!arabic && w.length < 4) return null
-        val c = candidates(w, 3)
+        val c = candidates(w, 3, prev)
         return if (c.isEmpty()) null else Fix(ts, te, w, c, 2)
     }
 
@@ -472,37 +579,53 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
             if (odd) for (k in i until j) skip[k] = true
             i = j
         }
-        // كلمات
-        var firstToken = true
+        // الكلمات
+        val toks = ArrayList<Tok>()
         i = 0
         while (i < n) {
             if (!isWordCh(text[i]) || skip[i]) { i++; continue }
             var j = i
             while (j < n && !skip[j] && (isWordCh(text[j]) ||
                     ((text[j] == '\'' || text[j] == '’') && j + 1 < n && j > i && text[j - 1].isLetter() && text[j + 1].isLetter()))) j++
-            val f = tokenFix(text.substring(i, j), i, j, firstToken)
-            if (f != null) out.add(f)
-            firstToken = false
+            toks.add(Tok(i, j, text.substring(i, j)))
             i = j
         }
-        // تنسيق: المسافات والترقيم
-        val puncts = "،؛؟!.,;:?"
-        val sp = Regex("[ \\t]+")
-        for (m in sp.findAll(text)) {
-            val a = m.range.first
-            val b = m.range.last + 1
-            if (skip[a] || a == 0 || b >= n) continue
-            if (text[b] in puncts && !text[a - 1].isWhitespace()) {
-                out.add(Fix(a, b, text.substring(a, b), listOf(""), 4, "مسافة قبل علامة الترقيم"))
-            } else if (b - a >= 2) {
-                out.add(Fix(a, b, text.substring(a, b), listOf(" "), 4, "مسافة زائدة"))
+        val ctxOn = flag("fx_context")
+        val dupOn = flag("fx_dup")
+        for ((idx, t) in toks.withIndex()) {
+            val prevTok = if (idx > 0) toks[idx - 1].text else ""
+            if (dupOn && idx > 0 && t.text.length >= 2 && norm(t.text) == norm(prevTok) && norm(t.text) !in dupOk) {
+                val gap = text.substring(toks[idx - 1].end, t.start)
+                if (gap.isNotEmpty() && gap.all { it == ' ' || it == '\t' }) {
+                    out.add(Fix(toks[idx - 1].end, t.end, gap + t.text, listOf(""), 4, "كلمة مكررة: «${t.text}»"))
+                    continue
+                }
             }
+            val cf = if (ctxOn) contextFix(toks, idx) else null
+            if (cf != null) { out.add(cf); continue }
+            val f = tokenFix(t.text, t.start, t.end, idx == 0, prevTok)
+            if (f != null) out.add(f)
         }
-        for (k in 0 until n - 1) {
-            if (skip[k]) continue
-            if (text[k] in "،؛,;:!؟?" && text[k + 1].isLetter() && !skip[k + 1]) {
-                if (text[k] == ':' && k > 0 && text[k - 1].isLetter() && k + 2 < n && text[k + 1] == '/') continue
-                out.add(Fix(k + 1, k + 1, "", listOf(" "), 4, "مسافة بعد علامة الترقيم"))
+        // تنسيق: المسافات والترقيم
+        if (flag("fx_spaces")) {
+            val puncts = "،؛؟!.,;:?"
+            val sp = Regex("[ \\t]+")
+            for (m in sp.findAll(text)) {
+                val a = m.range.first
+                val b = m.range.last + 1
+                if (skip[a] || a == 0 || b >= n) continue
+                if (text[b] in puncts && !text[a - 1].isWhitespace()) {
+                    out.add(Fix(a, b, text.substring(a, b), listOf(""), 4, "مسافة قبل علامة الترقيم"))
+                } else if (b - a >= 2) {
+                    out.add(Fix(a, b, text.substring(a, b), listOf(" "), 4, "مسافة زائدة"))
+                }
+            }
+            for (k in 0 until n - 1) {
+                if (skip[k]) continue
+                if (text[k] in "،؛,;:!؟?" && text[k + 1].isLetter() && !skip[k + 1]) {
+                    if (text[k] == ':' && k > 0 && text[k - 1].isLetter() && k + 2 < n && text[k + 1] == '/') continue
+                    out.add(Fix(k + 1, k + 1, "", listOf(" "), 4, "مسافة بعد علامة الترقيم"))
+                }
             }
         }
         out.sortWith(compareBy<Fix>({ it.start }, { it.end }))
@@ -510,9 +633,59 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         val clean = ArrayList<Fix>()
         var last = -1
         for (f in out) {
-            if (f.start >= last) { clean.add(f); last = maxOf(f.end, f.start + 0) }
+            if (f.start >= last) { clean.add(f); last = maxOf(f.end, f.start) }
         }
         return clean
+    }
+
+    // ----- الاختصارات النصية (abbr=expansion) -----
+    private var scRaw = ""
+    private var scMap: Map<String, String> = emptyMap()
+
+    /** يرجع النص الموسَّع لو كانت الكلمة اختصاراً عرّفه المستخدم (إن كان التفعيل مفعّلاً). */
+    fun expand(word: String): String? {
+        if (!flag("sc_on")) return null
+        val raw = prefs.getString("shortcuts", "") ?: ""
+        if (raw != scRaw) {
+            scRaw = raw
+            val m = HashMap<String, String>()
+            for (l in raw.split("\n")) {
+                val i = l.indexOf('=')
+                if (i <= 0) continue
+                val k = l.substring(0, i).trim().lowercase()
+                val v = l.substring(i + 1).trim()
+                if (k.isNotEmpty() && v.isNotEmpty()) m[k] = v
+            }
+            scMap = m
+        }
+        return scMap[word.lowercase()]
+    }
+
+    // ----- إيموجي مقترحة للكلمة (assets/emoji_keywords.txt) -----
+    private val emojiMap: HashMap<String, MutableList<String>> by lazy {
+        val m = HashMap<String, MutableList<String>>()
+        val c = ctx
+        if (c != null) {
+            try {
+                c.assets.open("emoji_keywords.txt").bufferedReader(Charsets.UTF_8).useLines { seq ->
+                    for (line in seq) {
+                        if (line.isBlank() || line.startsWith("#")) continue
+                        val p = line.split("\t")
+                        if (p.size < 2) continue
+                        for (k in p[1].split(" ")) if (k.isNotEmpty()) m.getOrPut(norm(k)) { ArrayList() }.add(p[0])
+                    }
+                }
+            } catch (e: Exception) {
+                // لا إيموجي مقترحة
+            }
+        }
+        m
+    }
+
+    fun emojiFor(word: String): List<String> {
+        if (!flag("s_emoji")) return emptyList()
+        val l = emojiMap[norm(word)] ?: return emptyList()
+        return l.take(2)
     }
 
     // ===== المرادفات (للكاتب) =====
@@ -586,6 +759,7 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
     }
 
     fun learn(word: String, inc: Int = 1) {
+        if (!flag("s_learn")) return
         val w = word.trim()
         if (w.length < 2 || w.length > 24) return
         learned[w] = (learned[w] ?: 0) + inc
@@ -597,7 +771,24 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
         saveLearned()
     }
 
+    fun learnTriple(prev2: String, prev: String, next: String) {
+        if (!flag("s_learn")) return
+        val a = norm(prev2)
+        val b = norm(prev)
+        val c = next.trim()
+        if (a.isEmpty() || b.isEmpty() || c.length < 2 || c.length > 24) return
+        val key = a + "\u0001" + b + "\u0001" + c
+        trigrams[key] = (trigrams[key] ?: 0) + 1
+        if (trigrams.size > 1200) {
+            val keep = trigrams.entries.sortedByDescending { it.value }.take(900)
+            trigrams.clear()
+            for (e in keep) trigrams[e.key] = e.value
+        }
+        prefs.edit().putString("trigrams", trigrams.entries.joinToString("\n") { it.key + "\t" + it.value }).apply()
+    }
+
     fun learnPair(prev: String, next: String) {
+        if (!flag("s_learn")) return
         val a = norm(prev)
         val b = next.trim()
         if (a.isEmpty() || b.length < 2 || b.length > 24) return
@@ -656,8 +847,9 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
     fun clear() {
         learned.clear()
         bigrams.clear()
+        trigrams.clear()
         saveLearned()
-        prefs.edit().putString("bigrams", "").apply()
+        prefs.edit().putString("bigrams", "").putString("trigrams", "").apply()
     }
 
     private fun saveLearned() {

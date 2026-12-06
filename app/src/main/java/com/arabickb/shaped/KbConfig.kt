@@ -74,6 +74,12 @@ data class KbConfig(
     val wGoal: Int,          // كاتب: هدف الكلمات اليومي (0 = بدون)
     val wSprint: Int,        // كاتب: مدة سباق الكتابة بالدقائق
     val fixMode: Int,        // التصحيح: 0 إيقاف، 1 تلقائي فوري، 2 نافذة تأكيد عند نهاية الجملة
+    val sugCount: Int,       // عدد الاقتراحات في الصف (3..6، غير ذلك = تلقائي)
+    val sugSize: Int,        // حجم خط الاقتراحات (11..22، غير ذلك = تلقائي)
+    val typoGlobal: Boolean, // تطبيق قواعد الكاتب (ترقيم عربي، …، —) في كل التطبيقات
+    val ctxOn: Boolean,      // فهم سياق الجملة
+    val emojiSug: Boolean,   // إيموجي مقترحة
+    val shortcutsOn: Boolean,// اختصارات النص
 ) {
     val amoled: Boolean get() = themeMode == 3
 
@@ -191,6 +197,12 @@ data class KbConfig(
                 wGoal = gi("w_goal", 0),
                 wSprint = gi("w_sprint", 15),
                 fixMode = fixModeV,
+                sugCount = gi("s_max", 0),
+                sugSize = gi("s_size", 0),
+                typoGlobal = gb("typo_global", false),
+                ctxOn = gb("s_context", true),
+                emojiSug = gb("s_emoji", true),
+                shortcutsOn = gb("sc_on", true),
             )
         }
     }

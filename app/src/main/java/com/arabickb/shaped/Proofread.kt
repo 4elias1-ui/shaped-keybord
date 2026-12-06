@@ -202,7 +202,7 @@ class CorrectionPanel(
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(6f), 0, dp(2f))
             }
-            val head = if (f.kind == 4) f.label else {
+            val head = if (f.kind == 4 || f.kind == 5) (if (f.kind == 5) "سياق الجملة · " else "") + f.label else {
                 val tag = when (f.kind) { 1 -> "خطأ شائع"; 3 -> "حالة الأحرف"; else -> "إملاء" }
                 "«${f.original}»  ·  $tag"
             }

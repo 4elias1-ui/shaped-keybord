@@ -1,0 +1,103 @@
+# emoji<TAB>keywords (Arabic and English, space separated)
+😂	ضحك ههه هههه مضحك نكتة lol haha laugh funny lmao
+🤣	هههه ضحك lmfao rofl
+😊	سعيد ابتسامة مبتسم happy smile
+😍	عشق حب جميل love adore
+😘	قبلة بوسة kiss
+😢	حزين بكاء sad cry
+😭	بكاء حزين sob
+😡	غاضب غضب angry mad
+😎	رائع كول cool
+😴	نوم نعسان sleep tired sleepy
+🤔	تفكير افكر think thinking hmm
+😱	خوف صدمة scream shock scared
+🙏	شكرا دعاء صلاة please pray thanks thank
+👍	تمام ممتاز موافق ok good like yes
+👎	سيء لا dislike no bad
+👏	تصفيق bravo clap applause congrats
+💪	قوة قوي strong muscle gym
+🙌	احتفال hooray celebrate praise
+🤝	اتفاق صفقة deal handshake agreement
+❤️	حب قلب قلبي love heart
+💔	حزن كسر قلب broken heartbreak
+🔥	نار حريق fire hot lit
+⭐	نجمة نجم star
+🌟	نجمة لامعة shine sparkle
+✨	لمعان سحر magic sparkles
+🎉	مبروك احتفال حفلة congrats party celebrate
+🎂	عيد ميلاد كعكة birthday cake
+🎁	هدية gift present
+🌹	وردة ورد rose flower
+🌸	زهرة flower blossom
+🌙	قمر هلال moon night
+☀️	شمس sun sunny
+⛅	غيم cloud cloudy
+🌧️	مطر rain
+❄️	ثلج برد snow cold
+🌍	عالم أرض world earth
+🏠	بيت منزل home house
+🚗	سيارة car
+✈️	طائرة سفر plane flight travel
+🕋	كعبة مكة kaaba mecca
+🕌	مسجد mosque
+📿	سبحة تسبيح prayer beads
+☕	قهوة شاي coffee tea
+🍕	بيتزا pizza
+🍔	برجر burger
+🍰	كيك حلوى cake dessert
+🍎	تفاح apple
+🍉	بطيخ watermelon
+💰	مال فلوس money cash
+💻	حاسوب لابتوب computer laptop
+📱	جوال هاتف phone mobile
+📷	كاميرا صورة camera photo
+🎵	موسيقى اغنية music song
+🎮	لعبة ألعاب game gaming gamer
+⚽	كرة قدم football soccer
+🏆	كأس فوز بطل trophy win winner champion
+📚	كتب دراسة books study
+✍️	كتابة اكتب write writing
+💡	فكرة idea
+⏰	منبه وقت alarm time
+📞	اتصال مكالمة call
+✅	تم صح done correct check
+❌	خطأ لا wrong no cross
+⚠️	تحذير انتباه warning
+❓	سؤال question
+❗	مهم تنبيه important alert
+🤗	عناق hug
+😅	حرج توتر nervous sweat
+😇	ملاك بريء angel innocent
+🥳	احتفال party celebrate
+🤩	مذهل wow amazing
+😋	لذيذ yummy delicious
+🙄	ملل eyeroll
+😏	مكر smirk
+🤐	سر صمت zip secret silence
+🤯	صدمة mindblown
+🥺	رجاء pleading please
+🥰	حب محبة lovely adore
+😤	غيظ frustrated
+😬	حرج awkward
+🐱	قطة cat
+🐶	كلب dog
+🐴	حصان horse
+🦁	أسد lion
+🐪	جمل camel
+🌴	نخلة palm
+🏖️	شاطئ beach
+🏔️	جبل mountain
+🎓	تخرج graduate graduation
+🧠	عقل ذكاء brain smart
+👀	نظر عيون look eyes
+🫶	حب قلوب love hands
+👋	مرحبا وداع hello bye wave
+🤲	دعاء dua pray hands
+🇸🇦	السعودية saudi
+🇪🇬	مصر egypt
+🇦🇪	الإمارات emirates uae
+🇮🇶	العراق iraq
+🇯🇴	الأردن jordan
+🇰🇼	الكويت kuwait
+🇲🇦	المغرب morocco
+🇵🇸	فلسطين palestine
