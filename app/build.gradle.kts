@@ -9,8 +9,8 @@ android {
         applicationId = "com.arabickb.shaped"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "7.0"
+        versionCode = 12
+        versionName = "7.3"
     }
     signingConfigs {
         create("shared") {
@@ -38,6 +38,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

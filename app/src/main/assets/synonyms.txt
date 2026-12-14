@@ -142,3 +142,10 @@ cold: chilly freezing icy cool frosty
 hot: warm burning scorching boiling
 dark: dim gloomy shadowy murky
 bright: shining brilliant radiant luminous
+
+جيد: حسن ممتاز طيب رائع
+مهم: ضروري أساسي جوهري محوري
+بسرعة: سريعاً عاجلاً فوراً
+مشكلة: معضلة إشكالية عقبة أزمة
+good: great nice excellent fine
+important: essential crucial vital key

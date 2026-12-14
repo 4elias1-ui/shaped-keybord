@@ -35,9 +35,12 @@ interface ToolsActions {
     fun convertDigits()
     fun proofread()
     fun openSettings()
+    /** 0 تنظيف، 1 زخرفة، 2 إحصاء، 3 ترتيب الأسطر، 4 حذف المكرر. */
+    fun textTool(kind: Int)
+    fun insertPhrase(text: String)
 }
 
-private fun toolBg(color: Int, r: Float) = GradientDrawable().apply { cornerRadius = r; setColor(color) }
+private fun toolBg(color: Int, r: Float) = GradientDrawable().apply { cornerRadius = r; setColor(color); setStroke(1, 0x33808080) }
 
 /** تعريف بلاطة: الأيقونة والعنوان والتمييز تُقرأ من دوال حتى تعكس الحالة الحالية في كل مرة تُفتح فيها اللوحة. */
 private class TileDef(
@@ -58,6 +61,8 @@ class ToolsPanel(
     private class TileView(val box: LinearLayout, val icon: IconView, val label: TextView, val def: TileDef)
 
     private val tiles = ArrayList<TileView>()
+    private lateinit var scroller: ScrollView
+    private lateinit var home: View
 
     init {
         orientation = LinearLayout.VERTICAL
@@ -94,6 +99,12 @@ class ToolsPanel(
             TileDef({ Ic.RESIZE }, { "حجم الكيبورد" }, { false }) { actions.openResize() },
             TileDef({ Ic.CONTRAST }, { "الوضع الليلي" }, { actions.isNight() }) { actions.toggleNight() },
             TileDef({ Ic.SUGGEST }, { "الاقتراحات" }, { actions.isSuggestOn() }) { actions.toggleSuggest() },
+            TileDef({ Ic.PHRASES }, { "عبارات المناسبات" }, { false }) { showPhrases() },
+            TileDef({ Ic.CLEAN }, { "تنظيف النص" }, { false }) { actions.textTool(0) },
+            TileDef({ Ic.DECOR }, { "زخرفة المحدد" }, { false }) { actions.textTool(1) },
+            TileDef({ Ic.STATS }, { "إحصاء المحدد" }, { false }) { actions.textTool(2) },
+            TileDef({ Ic.SORT }, { "ترتيب الأسطر" }, { false }) { actions.textTool(3) },
+            TileDef({ Ic.UNIQUE }, { "حذف الأسطر المكررة" }, { false }) { actions.textTool(4) },
             TileDef({ Ic.GEAR }, { "الإعدادات" }, { false }) { actions.openSettings() },
         )
         val grid = LinearLayout(context).apply {
@@ -101,7 +112,15 @@ class ToolsPanel(
             setPadding((6 * dpx).toInt(), (6 * dpx).toInt(), (6 * dpx).toInt(), (6 * dpx).toInt())
         }
         val cols = 4
-        for (chunk in defs.chunked(cols)) {
+        val groups = defs.groupBy { section(it.label()) }
+        for (title in listOf("الكتابة", "تحرير النص", "أدوات مساعدة", "المظهر والإعدادات")) {
+          grid.addView(TextView(context).apply {
+              text = title
+              textSize = 13f
+              gravity = Gravity.CENTER
+              setTextColor(pal.hint)
+          })
+          for (chunk in groups[title].orEmpty().chunked(cols)) {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (d in chunk) {
                 val box = LinearLayout(context).apply {
@@ -135,8 +154,11 @@ class ToolsPanel(
                 row.addView(View(context), lp)
             }
             grid.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+          }
         }
-        val sv = ScrollView(context).apply { addView(grid) }
+        scroller = ScrollView(context).apply { addView(grid) }
+        home = grid
+        val sv = scroller
         addView(sv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
         refresh()
     }
@@ -151,6 +173,58 @@ class ToolsPanel(
             t.label.setTextColor(if (on) pal.onAccent else pal.text)
             t.box.background = toolBg(if (on) pal.accent else pal.func, 14 * dpx)
         }
+    }
+
+    /** يعرض العبارات من assets/phrases.txt: سطر «# قسم» عنوان، وكل سطر آخر عبارة. */
+    private fun showPhrases() {
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        fun row(text: String, header: Boolean, click: (() -> Unit)?) {
+            val tv = TextView(context).apply {
+                this.text = text
+                textSize = if (header) 13f else 16f
+                gravity = Gravity.CENTER
+                setTextColor(if (header) pal.hint else pal.text)
+                setPadding((8 * dpx).toInt(), (10 * dpx).toInt(), (8 * dpx).toInt(), (10 * dpx).toInt())
+                if (!header) background = toolBg(pal.func, 12 * dpx)
+                if (click != null) setOnClickListener { click() }
+            }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.setMargins((8 * dpx).toInt(), (3 * dpx).toInt(), (8 * dpx).toInt(), (3 * dpx).toInt())
+            list.addView(tv, lp)
+        }
+        fun back() {
+            scroller.removeAllViews()
+            scroller.addView(home)
+        }
+        row("‹ رجوع للأدوات", false) { back() }
+        try {
+            context.assets.open("phrases.txt").bufferedReader(Charsets.UTF_8).forEachLine { raw ->
+                val line = raw.trim()
+                if (line.startsWith("#")) row(line.removePrefix("#").trim(), true, null)
+                else if (line.isNotEmpty()) row(line, false) { back(); actions.insertPhrase(line) }
+            }
+        } catch (e: Exception) {
+            row("تعذر تحميل العبارات", true, null)
+        }
+        scroller.removeAllViews()
+        scroller.addView(list)
+        scroller.scrollTo(0, 0)
+    }
+
+    /** يعيد اللوحة إلى شبكة الأدوات. */
+    fun reset() {
+        scroller.removeAllViews()
+        scroller.addView(home)
+        scroller.scrollTo(0, 0)
+    }
+
+    private fun section(label: String): String = when (label) {
+        "تراجع", "إعادة", "أحرف كبيرة", "أحرف صغيرة", "أول حرف كبير", "تحويل المحدد", "تحويل الأرقام",
+        "تنظيف النص", "زخرفة المحدد", "إحصاء المحدد",
+        "ترتيب الأسطر", "حذف الأسطر المكررة" -> "تحرير النص"
+        "وضع الكاتب", "تدقيق الجملة", "عبارات المناسبات", "الاقتراحات" -> "الكتابة"
+        "حاسبة", "الوقت والتاريخ" -> "أدوات مساعدة"
+        else -> "المظهر والإعدادات"
     }
 
     fun setWriterActive(on: Boolean) {
@@ -358,7 +432,10 @@ object Calc {
             val c = peek()
             if (c == '-') { i++; return -unary() }
             if (c == '+') { i++; return unary() }
-            return postfix()
+            if (c == '√') { i++; return kotlin.math.sqrt(unary()) }
+            val base = postfix()
+            if (peek() == '^') { i++; return Math.pow(base, unary()) }
+            return base
         }
 
         fun postfix(): Double {
@@ -431,7 +508,7 @@ class CalcPanel(
     private fun refresh() {
         exprView.text = if (expr.isEmpty()) "0" else expr.toString()
         val v = Calc.eval(expr.toString())
-        val hasOp = expr.any { it in "+-×÷%()" }
+        val hasOp = expr.any { it in "+-×÷%()^√" }
         resView.text = if (v != null && hasOp) "= " + Calc.format(v) else ""
     }
 
@@ -444,7 +521,7 @@ class CalcPanel(
                 if (v != null) { expr.setLength(0); expr.append(Calc.format(v)); justEvaluated = true }
             }
             else -> {
-                if (justEvaluated && label.length == 1 && (label[0] in '0'..'9' || label == ".")) expr.setLength(0)
+                if (justEvaluated && label.length == 1 && (label[0] in '0'..'9' || label == "." || label == "√")) expr.setLength(0)
                 justEvaluated = false
                 expr.append(label)
             }
@@ -482,6 +559,7 @@ class CalcPanel(
         addView(display, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.25f))
         val rows = listOf(
             listOf("C", "⌫", "(", ")", "÷"),
+            listOf("√", "^"),
             listOf("7", "8", "9", "%", "×"),
             listOf("4", "5", "6", ".", "−"),
             listOf("1", "2", "3", "0", "+"),

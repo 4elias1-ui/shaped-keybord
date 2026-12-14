@@ -168,6 +168,12 @@ interface ToolActions {
     fun pinClip(text: String)
     fun savePhraseFromCurrent()
     fun deletePhrase(text: String)
+    fun deleteClip(text: String)
+    fun startClipSearch()
+    fun clipQuery(): String
+    fun endClipSearch()
+    fun clipOldestFirst(): Boolean
+    fun toggleClipOrder()
 }
 
 /** لوحة الأدوات: أزرار التحرير + تبويب الحافظة (مع التثبيت) + تبويب العبارات الجاهزة. */
@@ -251,9 +257,20 @@ class ClipPanel(
         setPadding(0, (4 * dpx).toInt(), 0, (6 * dpx).toInt())
     }
 
-    private fun row(text: String, marked: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    private fun action(label: String, f: () -> Unit): TextView = TextView(context).apply {
+        text = label
+        textSize = 14f
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setTextColor(pal.text)
+        background = roundBg(pal.func, 12 * dpx)
+        setPadding((10 * dpx).toInt(), (8 * dpx).toInt(), (10 * dpx).toInt(), (8 * dpx).toInt())
+        setOnClickListener { f() }
+    }
+
+    private fun row(text: String, marked: Boolean, onClick: () -> Unit, onLong: () -> Unit, onDelete: (() -> Unit)? = null) {
         val tv = TextView(context).apply {
-            this.text = (if (marked) "📌 " else "") + text.replace("\n", " ")
+            this.text = (if (marked) "📌 " else "") + text.take(300).replace("\n", " ")
             textSize = 15f
             maxLines = 2
             setTextColor(pal.text)
@@ -265,7 +282,14 @@ class ClipPanel(
         }
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lp.setMargins((8 * dpx).toInt(), 0, (8 * dpx).toInt(), (6 * dpx).toInt())
-        list.addView(tv, lp)
+        if (onDelete == null) {
+            list.addView(tv, lp)
+            return
+        }
+        val box = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        box.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(action("✕") { onDelete() })
+        list.addView(box, lp)
     }
 
     private fun render() {
@@ -276,13 +300,25 @@ class ClipPanel(
         }
         list.removeAllViews()
         if (tab == 0) {
-            val ordered = pins + clips.filter { it !in pins }
+            val query = actions.clipQuery()
+            val oldest = actions.clipOldestFirst()
+            val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            fun put(v: View) {
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                lp.setMargins((4 * dpx).toInt(), 0, (4 * dpx).toInt(), (6 * dpx).toInt())
+                bar.addView(v, lp)
+            }
+            put(action(if (oldest) "⇅ الأقدم أولاً" else "⇅ الأحدث أولاً") { actions.toggleClipOrder() })
+            put(action("🔍 بحث") { actions.startClipSearch() })
+            if (query.isNotEmpty()) put(action("✕ $query") { actions.endClipSearch() })
+            list.addView(bar)
+            val ordered = TextTools.orderClips(pins, clips, oldest, query)
             if (ordered.isEmpty()) {
-                list.addView(hint("سجل الحافظة فارغ. انسخ نصاً وسيظهر هنا."))
+                list.addView(hint(if (query.isEmpty()) "سجل الحافظة فارغ. انسخ نصاً وسيظهر هنا." else "لا توجد نتائج."))
                 return
             }
-            list.addView(hint("اضغط للإدراج • اضغط مطوّلاً للتثبيت أو إلغاء التثبيت"))
-            for (c in ordered) row(c, c in pins, { actions.insertClip(c) }, { actions.pinClip(c) })
+            list.addView(hint("اضغط للإدراج • مطوّلاً للتثبيت • ✕ للحذف"))
+            for (c in ordered) row(c, c in pins, { actions.insertClip(c) }, { actions.pinClip(c) }, { actions.deleteClip(c) })
         } else {
             val add = TextView(context).apply {
                 text = "＋ حفظ النص المكتوب حالياً كعبارة"

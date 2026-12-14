@@ -263,7 +263,43 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         tmp.set(cell.r.left + inset, cell.r.top + inset, cell.r.right - inset, cell.r.bottom - inset)
         fill.style = Paint.Style.FILL
         fill.shader = null
+        val letter = k.kind == Kind.CHAR || k.kind == Kind.SPACE
         when (cfg.keyStyle) {
+            4 -> { // ثلاثي الأبعاد: المفتاح يغوص عند الضغط
+                val d = dp(cfg.depth.coerceIn(1, 6).toFloat())
+                fill.color = keyAlpha(lerp(color, Color.BLACK, 0.35f))
+                tmp2.set(tmp.left, tmp.top + d, tmp.right, tmp.bottom)
+                c.drawRoundRect(tmp2, rr, rr, fill)
+                fill.color = keyAlpha(color)
+                tmp2.set(tmp.left, tmp.top + d * level, tmp.right, tmp.bottom - d + d * level)
+                c.drawRoundRect(tmp2, rr, rr, fill)
+            }
+            5 -> { // توهّج
+                fill.color = keyAlpha(if (accentKey) color else lerp(color, if (cfg.night) Color.BLACK else Color.WHITE, 0.4f))
+                c.drawRoundRect(tmp, rr, rr, fill)
+                stroke.strokeWidth = dp(3.5f)
+                stroke.color = withAlpha(pal.accent, 55 + (150 * level).toInt())
+                c.drawRoundRect(tmp, rr, rr, stroke)
+                stroke.strokeWidth = dp(1f)
+                stroke.color = pal.accent
+                c.drawRoundRect(tmp, rr, rr, stroke)
+            }
+            6, 7 -> { // 6 متدرّج ملوّن، 7 كبسولة
+                val r = if (cfg.keyStyle == 7) tmp.height() / 2f else rr
+                if (cfg.keyStyle == 6) {
+                    fill.shader = android.graphics.LinearGradient(tmp.left, tmp.top, tmp.right, tmp.bottom, color, lerp(color, pal.accent, 0.35f), android.graphics.Shader.TileMode.CLAMP)
+                    fill.color = Color.WHITE
+                    fill.alpha = 255 * cfg.keyAlpha.coerceIn(20, 100) / 100
+                } else {
+                    fill.color = keyAlpha(color)
+                }
+                c.drawRoundRect(tmp, r, r, fill)
+                fill.shader = null
+            }
+            8 -> { // بسيط: الحروف بلا خلفية
+                fill.color = if (letter) withAlpha(color, (200 * level).toInt()) else keyAlpha(color)
+                c.drawRoundRect(tmp, rr, rr, fill)
+            }
             1 -> { // مسطّح
                 fill.color = keyAlpha(color)
                 c.drawRoundRect(tmp, rr, rr, fill)

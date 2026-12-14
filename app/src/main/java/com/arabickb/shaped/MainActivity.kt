@@ -62,41 +62,95 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val themeInts = listOf(
-        "theme", "accent", "radius", "gap", "font", "keyalpha", "height", "height_p", "width", "hpos", "bpad", "digits", "splitgap", "kstyle",
+        "theme", "accent", "radius", "gap", "font", "keyalpha", "height", "height_p", "width", "hpos", "bpad", "digits", "splitgap", "kstyle", "depth",
         "c_key", "c_func", "c_bg", "c_accent", "c_text", "bgmode", "bggrad", "bgdim", "bgmode_r", "bggrad_r", "bgdim_r",
     )
     private val themeBools = listOf("fround", "edge", "hints", "preview", "flip", "numbers", "split", "bgsplit", "prow", "bold")
 
-    /** معرض الثيمات الجاهزة: بطاقات بمعاينة مصغّرة، والضغط على أي بطاقة يطبّق الثيم فوراً. */
+    /** معرض الثيمات: تصنيفات، شبكة بثلاثة أعمدة، ومولّد ثيم عشوائي. */
     private fun themeGallery(): View {
-        val hs = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (t in ReadyThemes.ALL) {
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4), dp(4), dp(4), dp(4))
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun show(filter: Int) {
+            grid.removeAllViews()
+            val list = ReadyThemes.ALL.filter {
+                when (filter) {
+                    1 -> it.data.startsWith("theme=1;")
+                    2 -> !it.data.startsWith("theme=1;")
+                    3 -> "bgmode=1" in it.data
+                    4 -> "kstyle=5" in it.data || "kstyle=2" in it.data
+                    else -> true
+                }
             }
-            col.addView(ThemeSwatch(this, t), LinearLayout.LayoutParams(dp(104), dp(68)))
-            col.addView(
-                TextView(this).apply {
-                    text = t.name
-                    textSize = 12f
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    setPadding(0, dp(4), 0, 0)
-                },
-                LinearLayout.LayoutParams(dp(104), LinearLayout.LayoutParams.WRAP_CONTENT),
-            )
-            col.setOnClickListener {
-                applyThemeData(t.data)
-                Toast.makeText(this, "طُبّق ثيم «${t.name}»", Toast.LENGTH_SHORT).show()
-                recreate()
+            val current = prefs.getString("theme_name", "")
+            for (chunk in list.chunked(3)) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (t in chunk) {
+                    val col = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        setOnClickListener { useTheme(t.name, t.data) }
+                    }
+                    col.addView(ThemeSwatch(this, t), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
+                    col.addView(TextView(this).apply {
+                        text = if (t.name == current) "✓ " + t.name else t.name
+                        textSize = 12f
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                    })
+                    row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                repeat(3 - chunk.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+                grid.addView(row)
             }
-            row.addView(col)
         }
-        hs.addView(row)
-        return hs
+        for ((i, name) in listOf("الكل", "فاتح", "داكن", "متدرّج", "مضيء").withIndex()) {
+            chips.addView(TextView(this).apply {
+                text = name
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, dp(10))
+                setOnClickListener { v ->
+                    for (j in 0 until chips.childCount) chips.getChildAt(j).alpha = 0.5f
+                    v.alpha = 1f
+                    show(i)
+                }
+                alpha = if (i == 0) 1f else 0.5f
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val random = TextView(this).apply {
+            text = "🎲 ولّد لي ثيماً عشوائياً"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+            setOnClickListener { useTheme("عشوائي", randomTheme()) }
+        }
+        root.addView(random)
+        root.addView(chips)
+        root.addView(grid)
+        show(0)
+        return root
+    }
+
+    private fun useTheme(name: String, data: String) {
+        applyThemeData(data, keepLayout = true)
+        prefs.edit().putString("theme_name", name).apply()
+        Toast.makeText(this, "طُبّق ثيم «$name»", Toast.LENGTH_SHORT).show()
+        recreate()
+    }
+
+    /** ألوان متناسقة من درجة لون عشوائية، داكنة أو فاتحة. */
+    private fun randomTheme(): String {
+        val hue = (0..359).random().toFloat()
+        val dark = listOf(true, false).random()
+        fun hsv(s: Float, v: Float) = android.graphics.Color.HSVToColor(floatArrayOf(hue, s, v))
+        val bg = if (dark) hsv(0.45f, 0.10f) else hsv(0.12f, 0.94f)
+        val key = if (dark) hsv(0.40f, 0.20f) else hsv(0.02f, 1f)
+        val func = if (dark) hsv(0.40f, 0.28f) else hsv(0.20f, 0.87f)
+        val accent = if (dark) hsv(0.55f, 0.95f) else hsv(0.80f, 0.55f)
+        val text = if (dark) hsv(0.06f, 0.97f) else hsv(0.50f, 0.18f)
+        return "theme=${if (dark) 2 else 1};kstyle=${listOf(0, 1, 4, 6, 7).random()};radius=${(6..18).random()};c_bg=$bg;c_key=$key;c_func=$func;c_accent=$accent;c_text=$text"
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -141,10 +195,13 @@ class MainActivity : AppCompatActivity() {
         return parts.joinToString(";")
     }
 
-    private fun applyThemeData(d: String) {
+    private val layoutKeys = setOf("height", "height_p", "width", "hpos", "bpad", "digits", "splitgap", "font",
+        "numbers", "split", "flip", "preview", "prow", "hints", "bold")
+
+    private fun applyThemeData(d: String, keepLayout: Boolean = false) {
         edit {
-            for (k in themeInts) remove(k)
-            for (k in themeBools) remove(k)
+            for (k in themeInts) if (!keepLayout || k !in layoutKeys) remove(k)
+            for (k in themeBools) if (!keepLayout || k !in layoutKeys) remove(k)
             for (part in d.split(";")) {
                 val kv = part.split("=")
                 if (kv.size != 2) continue
@@ -273,7 +330,7 @@ class MainActivity : AppCompatActivity() {
         val learned = Suggester(prefs).learnedCount()
         val msg = "العربية: ${count("words_ar.txt")} كلمة\nالإنجليزية: ${count("words_en.txt")} كلمة\n" +
             "تنبؤ الكلمة التالية: ${count("next_ar.txt") + count("next_en.txt")} سطراً\nمرادفات: ${count("synonyms.txt")} مجموعة\n" +
-            "إيموجي مقترحة بالكلمات: ${count("emoji_keywords.txt")} رمزاً\nكلمات تعلّمها الكيبورد منك: $learned"
+            "إيموجي مقترحة بالكلمات: ${count("emoji_keywords.txt")} رمزاً\nكلمات تعلّمها الكيبورد منك: $learned\nكلمات رائجة: ${count("extra_ar.txt") + count("extra_en.txt")}"
         AlertDialog.Builder(this).setTitle("إحصاءات القاموس").setMessage(msg).setPositiveButton("حسناً", null).show()
     }
 
@@ -555,12 +612,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         section("الثيم والمظهر", "🎨", false) {
-            cur.addView(body("اضغط على أي ثيم لتطبيقه فوراً (الألوان وشكل المفاتيح والخلفية). مرّر يميناً ويساراً لرؤية الباقي."))
+            cur.addView(body("اضغط على أي ثيم لتطبيقه فوراً؛ يبقى حجم الكيبورد وتخطيطه كما ضبطتهما."))
             cur.addView(themeGallery(), lp())
-            cur.addView(subhead("تخصيص المظهر"))
+        }
+
+        section("الأشكال والمفاتيح", "🔷", false) {
             spinner("وضع الألوان", "theme", listOf("حسب النظام", "فاتح", "داكن", "أسود تماماً (AMOLED)"), 0)
             spinner("لون التمييز", "accent", listOf("أزرق", "أخضر", "وردي", "بنفسجي", "برتقالي", "سماوي"), 5)
-            spinner("شكل المفاتيح", "kstyle", listOf("ناعم متدرّج", "مسطّح", "حدود فقط", "زجاجي"), 0)
+            spinner("شكل المفاتيح", "kstyle", listOf("ناعم متدرّج", "مسطّح", "حدود فقط", "زجاجي", "ثلاثي الأبعاد", "توهّج", "متدرّج ملوّن", "كبسولة", "بسيط بلا خلفية"), 0)
+            slider("عمق المفتاح (للشكل ثلاثي الأبعاد)", "depth", 1, 6, 3, " dp")
             spinner("شكل مفتاح Enter", "enter_style", listOf("كلاسيكي ↵", "ممتلئ", "مستدير", "نص «إدخال»"), 1)
             sw("تغيير أيقونة Enter حسب الحقل (إرسال / بحث / تم / التالي)", "enter_dyn", true)
             sw("حروف عريضة", "bold", false)

@@ -101,3 +101,9 @@
 🇰🇼	الكويت kuwait
 🇲🇦	المغرب morocco
 🇵🇸	فلسطين palestine
+
+🤖	روبوت اصطناعي ai robot
+🚀	انطلاق مشروع launch startup
+🔥	ترند حماس trending lit
+📦	توصيل طلب delivery order
+🎙️	بودكاست podcast

@@ -74,6 +74,7 @@ data class KbConfig(
     val wGoal: Int,          // كاتب: هدف الكلمات اليومي (0 = بدون)
     val wSprint: Int,        // كاتب: مدة سباق الكتابة بالدقائق
     val fixMode: Int,        // التصحيح: 0 إيقاف، 1 تلقائي فوري، 2 نافذة تأكيد عند نهاية الجملة
+    val depth: Int = 3,      // عمق المفتاح في الشكل ثلاثي الأبعاد
     val sugCount: Int,       // عدد الاقتراحات في الصف (3..6، غير ذلك = تلقائي)
     val sugSize: Int,        // حجم خط الاقتراحات (11..22، غير ذلك = تلقائي)
     val typoGlobal: Boolean, // تطبيق قواعد الكاتب (ترقيم عربي، …، —) في كل التطبيقات
@@ -197,6 +198,7 @@ data class KbConfig(
                 wGoal = gi("w_goal", 0),
                 wSprint = gi("w_sprint", 15),
                 fixMode = fixModeV,
+                depth = gi("depth", 3),
                 sugCount = gi("s_max", 0),
                 sugSize = gi("s_size", 0),
                 typoGlobal = gb("typo_global", false),

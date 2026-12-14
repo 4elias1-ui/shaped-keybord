@@ -74,7 +74,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private val pins = ArrayList<String>()
     private val phrases = ArrayList<String>()
     private var clipMgr: ClipboardManager? = null
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { captureClip() }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { captureClip(fresh = true) }
 
     private val pairOpen = BooleanArray(3)
     private var lastFix: Pair<String, String>? = null
@@ -368,6 +368,37 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         }
 
         // ===== ترتيب الصفوف =====
+        val topBox = FrameLayout(this)
+        topBox.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = bg(withA(pal.key, 235), 22)
+            visibility = View.GONE
+        }
+        val label = TextView(this).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(pal.text)
+            setPadding(dp(12f), 0, dp(12f), 0)
+            setOnClickListener { onClipBarTap() }
+        }
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(pal.text)
+            contentDescription = "إغلاق"
+            setOnClickListener { closeClipBar() }
+        }
+        bar.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        bar.addView(close, LinearLayout.LayoutParams(dp(44f), ViewGroup.LayoutParams.MATCH_PARENT))
+        topBox.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        toolStrip = strip
+        clipBar = bar
+        clipBarText = label
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         if (cfg.compactTop) {
@@ -377,7 +408,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
                 gravity = Gravity.CENTER_VERTICAL
             }
             suggestRow.setPadding(0, 0, 0, 0)
-            top.addView(strip, LinearLayout.LayoutParams(0, dp(36f), 1f))
+            top.addView(topBox, LinearLayout.LayoutParams(0, dp(36f), 1f))
             top.addView(suggestRow, LinearLayout.LayoutParams(0, dp(36f), 1.2f).apply { marginStart = dp(6f) })
             root.addView(top, LinearLayout.LayoutParams(match, wrap).apply { setMargins(dp(6f), dp(3f), dp(6f), dp(3f)) })
             root.addView(previewRow, LinearLayout.LayoutParams(match, wrap))
@@ -385,7 +416,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             root.addView(writerBar2, LinearLayout.LayoutParams(match, dp(36f)))
         } else {
             root.addView(
-                strip,
+                topBox,
                 LinearLayout.LayoutParams(match, dp(if (ph) 38f else 44f)).apply {
                     setMargins(dp(6f), dp(if (ph) 4f else 6f), dp(6f), dp(2f))
                 },
@@ -432,6 +463,10 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     private fun showPanel(mode: Int) {
+        // فتح أي لوحة ينهي البحث؛ وفتح الحافظة من زرها يعرضها كاملة ما لم يكن بحث
+        if (mode != 0) searching = false
+        if (mode != 2) query.setLength(0)
+        if (mode == 2) dismissChip()
         panelMode = mode
         keyboard.visibility = if (mode == 0) View.VISIBLE else View.INVISIBLE
         emojiPanel?.visibility = if (mode == 1) View.VISIBLE else View.GONE
@@ -441,7 +476,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         clockPanel?.visibility = if (mode == 5) View.VISIBLE else View.GONE
         correctionPanel?.visibility = if (mode == 6) View.VISIBLE else View.GONE
         if (mode == 2) refreshPanels()
-        if (mode == 3) toolsPanel?.refresh()
+        if (mode == 3) { toolsPanel?.reset(); toolsPanel?.refresh() }
         updateUi()
     }
 
@@ -458,6 +493,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     override fun onLayerChanged() { updateUi() }
 
     private fun updateUi() {
+        updateClipBar()
         lamp.setLit(converting)
         markIcon(btnEmoji, panelMode == 1)
         markIcon(btnClip, panelMode == 2)
@@ -514,6 +550,9 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         val emailish = cls == EditorInfo.TYPE_CLASS_TEXT && (v == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
             v == EditorInfo.TYPE_TEXT_VARIATION_URI || v == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
         rawField = (cls != EditorInfo.TYPE_CLASS_TEXT) || password || emailish
+        passwordField = password || (cls == EditorInfo.TYPE_CLASS_NUMBER && v == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD)
+        searching = false
+        query.setLength(0)
         converting = prefs.getBoolean("convert", true)
         deferred = prefs.getBoolean("deferred", false)
         gameMode = prefs.getBoolean("game", false)
@@ -693,6 +732,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     private fun applySuggestion(sg: Sug) {
+        if (searching) return
         if (sg.syn) { applySynonym(sg.text); return }
         if (sg.emoji) { applyEmoji(sg.text); return }
         if (active() && !deferred && !segmentIntact()) resetSegment()
@@ -750,6 +790,11 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     override fun onText(text: String) {
+        if (searching) {
+            if (text == "\n") showSearchResults() else { query.append(text); updateClipBar() }
+            return
+        }
+        if (text == " ") dismissChip()
         clearSyn()
         onTextInner(text)
         // وضع «نافذة التأكيد»: عند نهاية الجملة نعرض تدقيقاً إن وُجدت أخطاء
@@ -792,6 +837,11 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     override fun onDelete() {
+        if (searching) {
+            if (query.isNotEmpty()) query.setLength(query.offsetByCodePoints(query.length, -1))
+            updateClipBar()
+            return
+        }
         spaceFromSuggestion = false
         clearSyn()
         // الرجوع عن التصحيح التلقائي: حذف بعد التصحيح مباشرة يعيد كلمتك الأصلية ولا يصححها ثانية
@@ -824,6 +874,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     override fun onDeleteWord() {
+        if (searching) { query.setLength(0); updateClipBar(); return }
         lastFix = null
         if (active() && logical.isNotEmpty()) {
             if (deferred || segmentIntact()) {
@@ -859,6 +910,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     }
 
     override fun onEnter() {
+        if (searching) { showSearchResults(); return }
         lastFix = null
         if (deferred && active() && logical.isNotEmpty()) { insertPending(); return }
         if (active() && cfg.suggest) {
@@ -975,6 +1027,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     override fun clearClips() {
         clips.clear()
         saveList("clips", clips)
+        prefs.edit().putString("clip_seen", prefs.getString("clip_last", null)).apply()
         refreshPanels()
     }
 
@@ -1004,19 +1057,110 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         refreshPanels()
     }
 
-    private fun captureClip() {
+    /** fresh = حدث نسخ جديد الآن؛ وإلا فهي مجرد مزامنة لا تعيد ما حذفته. */
+    private fun captureClip(fresh: Boolean = false) {
         try {
-            val t = clipMgr?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-            if (t != null && t.isNotBlank()) {
-                clips.remove(t)
-                clips.add(0, t)
-                while (clips.size > 20) clips.removeAt(clips.size - 1)
-                saveList("clips", clips)
-                refreshPanels()
+            val clip = clipMgr?.primaryClip?.takeIf { it.itemCount > 0 } ?: return
+            // النصوص التي يعلّمها النظام حساسة (كلمات السر) لا تُحفظ ولا تُعرض
+            if (clip.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
+                prefs.edit().remove("clip_last").apply()
+                updateClipBar()
+                return
             }
+            val t = clip.getItemAt(0).coerceToText(this)?.toString()?.replace("\u0001", "")
+            if (t.isNullOrBlank() || t.length > 50000) return
+            if (!fresh && t == prefs.getString("clip_last", null)) return
+            prefs.edit().putString("clip_last", t).remove("clip_seen").apply()
+            clips.remove(t)
+            clips.add(0, t)
+            while (clips.size > 50) clips.removeAt(clips.size - 1)
+            saveList("clips", clips)
+            refreshPanels()
+            updateClipBar()
         } catch (e: Throwable) {
             // بعض الأجهزة تمنع قراءة الحافظة أحياناً؛ نتجاهل
         }
+    }
+
+    // ===== شريط آخر منسوخ والبحث في الحافظة =====
+    private var clipBar: LinearLayout? = null
+    private var clipBarText: TextView? = null
+    private var toolStrip: View? = null
+    private var passwordField = false
+    private var searching = false
+    private val query = StringBuilder()
+
+    private fun chipText(): String? {
+        if (passwordField || panelMode != 0) return null
+        val t = prefs.getString("clip_last", null) ?: return null
+        return if (t == prefs.getString("clip_seen", null)) null else t
+    }
+
+    private fun updateClipBar() {
+        val bar = clipBar ?: return
+        val chip = if (searching) null else chipText()
+        val show = searching || chip != null
+        bar.visibility = if (show) View.VISIBLE else View.GONE
+        toolStrip?.visibility = if (show) View.INVISIBLE else View.VISIBLE
+        clipBarText?.text = when {
+            searching && query.isEmpty() -> "🔍 اكتب للبحث في الحافظة…"
+            searching -> "🔍 $query  (${TextTools.orderClips(pins, clips, false, query.toString()).size}) — Enter للعرض"
+            chip != null -> "📋 " + chip.take(80).replace("\n", " ")
+            else -> ""
+        }
+    }
+
+    private fun dismissChip() {
+        val t = chipText() ?: return
+        prefs.edit().putString("clip_seen", t).apply()
+        updateClipBar()
+    }
+
+    private fun onClipBarTap() {
+        if (searching) { showSearchResults(); return }
+        val t = chipText() ?: return
+        dismissChip()
+        insertClip(t)
+    }
+
+    private fun closeClipBar() {
+        if (searching) endClipSearch() else dismissChip()
+    }
+
+    private fun showSearchResults() {
+        searching = false
+        showPanel(2)
+    }
+
+    override fun startClipSearch() {
+        query.setLength(0)
+        showPanel(0)
+        searching = true
+        updateClipBar()
+    }
+
+    override fun clipQuery(): String = query.toString()
+
+    override fun endClipSearch() {
+        searching = false
+        query.setLength(0)
+        showPanel(2)
+    }
+
+    override fun clipOldestFirst(): Boolean = prefs.getBoolean("clip_oldest", false)
+
+    override fun toggleClipOrder() {
+        prefs.edit().putBoolean("clip_oldest", !clipOldestFirst()).apply()
+        refreshPanels()
+    }
+
+    override fun deleteClip(text: String) {
+        clips.remove(text)
+        pins.remove(text)
+        saveList("clips", clips)
+        saveList("pins", pins)
+        if (text == prefs.getString("clip_last", null)) prefs.edit().putString("clip_seen", text).apply()
+        refreshPanels()
     }
 
     // ===== ToolsActions (قائمة الأدوات) =====
@@ -1061,6 +1205,33 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
             }
         }
         onText(convDigits(text, digitStyle()))
+        showPanel(0)
+    }
+
+    override fun textTool(kind: Int) {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        if (sel.isNullOrEmpty()) {
+            toast("حدّد نصاً أولاً")
+            return
+        }
+        if (kind == 2) {
+            toast(TextTools.stats(sel))
+            return
+        }
+        val out = when (kind) {
+            0 -> TextTools.clean(sel)
+            3 -> TextTools.sortLines(sel)
+            4 -> TextTools.uniqueLines(sel)
+            else -> TextTools.decorate(sel)
+        }
+        ic.commitText(out, 1)
+        resetSegment()
+        updateUi()
+    }
+
+    override fun insertPhrase(text: String) {
+        onText(text)
         showPanel(0)
     }
 

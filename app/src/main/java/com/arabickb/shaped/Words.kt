@@ -212,11 +212,17 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
     }
 
     // الكلمات الأكثر شيوعاً أولاً (ملف assets)، ثم القاموس الأساسي المضمّن
+    // الكلمات الرائجة (extra_*.txt) تُرفع بعد أشيع 4000 كلمة
+    private fun ranked(lang: String, builtIn: List<String>): List<String> {
+        val base = readAsset("words_$lang.txt")
+        return (base.take(4000) + readAsset("extra_$lang.txt") + base.drop(4000) + builtIn).distinct()
+    }
+
     private val arDict: List<Pair<String, String>> by lazy {
-        (readAsset("words_ar.txt") + Words.AR).distinct().map { Pair(norm(it), it) }
+        ranked("ar", Words.AR).map { Pair(norm(it), it) }
     }
     private val enDict: List<Pair<String, String>> by lazy {
-        (readAsset("words_en.txt") + Words.EN).distinct().map { Pair(norm(it), it) }
+        ranked("en", Words.EN).map { Pair(norm(it), it) }
     }
     private val knownSet: HashSet<String> by lazy {
         val h = HashSet<String>()
@@ -672,7 +678,7 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
                         if (line.isBlank() || line.startsWith("#")) continue
                         val p = line.split("\t")
                         if (p.size < 2) continue
-                        for (k in p[1].split(" ")) if (k.isNotEmpty()) m.getOrPut(norm(k)) { ArrayList() }.add(p[0])
+                        for (k in p[1].split(" ")) if (k.isNotEmpty()) m.getOrPut(norm(k)) { ArrayList() }.apply { if (p[0] !in this) add(p[0]) }
                     }
                 }
             } catch (e: Exception) {

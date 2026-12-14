@@ -14,7 +14,7 @@ import kotlin.math.sin
 enum class Ic {
     GEAR, EMOJI, CLIPBOARD, TOOLBOX, GLOBE, CALC, COFFEE, CLOCK, CALENDAR, UNDO, REDO,
     HAND_BOTH, HAND_RIGHT, HAND_LEFT, RESIZE, SWAP, DIGITS, CONTRAST, SUGGEST, KEYBOARD,
-    TXT_UP, TXT_LOW, TXT_CAP, PROOF, SYNONYM, SPRINT,
+    TXT_UP, TXT_LOW, TXT_CAP, PROOF, SYNONYM, SPRINT, PHRASES, CLEAN, DECOR, STATS, SORT, UNIQUE,
 }
 
 class IconView(context: Context) : View(context) {
@@ -232,6 +232,12 @@ class IconView(context: Context) : View(context) {
                 line(c, 9.5f, 2.8f, 14.5f, 2.8f)
                 line(c, 12f, 2.8f, 12f, 5.5f)
             }
+            Ic.PHRASES -> label(c, "“ ”", 13f)
+            Ic.CLEAN -> label(c, "⌫", 15f)
+            Ic.DECOR -> label(c, "✦", 16f)
+            Ic.STATS -> label(c, "123", 10.5f)
+            Ic.SORT -> label(c, "↕", 16f)
+            Ic.UNIQUE -> label(c, "≠", 16f)
             Ic.TXT_UP -> label(c, "AA", 12.5f)
             Ic.TXT_LOW -> label(c, "aa", 12.5f)
             Ic.TXT_CAP -> label(c, "Aa", 12.5f)
