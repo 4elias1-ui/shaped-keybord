@@ -28,6 +28,11 @@ class LogicTest {
         assertEquals(listOf("Old"), TextTools.orderClips(pins, clips, false, "old"))
     }
 
+    @Test fun writerTools() {
+        assertEquals("مرحبا، كيف الحال؟", TextTools.tidy("مرحبا ،كيف  الحال ؟"))
+        assertEquals("3 كلمة • 2 جملة • 2 فقرة • قراءة 1 د", TextTools.writerReport("أ ب.\n\nج"))
+    }
+
     @Test fun textTools() {
         assertEquals("مرحبا بك", TextTools.clean("  مَرْحَبًا    بـك "))
         assertEquals("a\nb\nc", TextTools.sortLines("c\na\nb"))

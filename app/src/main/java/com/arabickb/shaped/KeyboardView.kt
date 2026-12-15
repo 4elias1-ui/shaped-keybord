@@ -16,7 +16,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.SoundEffectConstants
 import android.view.View
 import kotlin.math.abs
 
@@ -60,8 +59,12 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         val below: Boolean,
         val cellTop: Float,
         val cellBottom: Float,
+        val lang: Boolean = false,
+        val base: Int = 0,
+        val originX: Float = 0f,
     ) {
         var hover = -1
+        val born = SystemClock.uptimeMillis()
         fun nearest(x: Float): Int {
             var best = 0
             var bd = Float.MAX_VALUE
@@ -533,7 +536,7 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
             txt.color = when {
                 k.kind == Kind.SPACE -> pal.hint
                 onAcc -> pal.onAccent
-                k.kind == Kind.SYMBOLS || k.kind == Kind.NUMBERS || k.kind == Kind.DELETE -> pal.accent
+                k.kind == Kind.SYMBOLS || k.kind == Kind.NUMBERS || k.kind == Kind.DELETE -> readableAccent()
                 else -> pal.text
             }
             val dy = level * dp(0.8f)
@@ -545,7 +548,7 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
             else centerText(c, label, tmp)
             val isDigitKey = label.length == 1 && Character.isDigit(label[0])
             if (cfg.hints && !isDigitKey && k.kind == Kind.CHAR && k.alts.isNotEmpty()) {
-                txt.color = pal.accent
+                txt.color = readableAccent()
                 txt.textSize = sp(11f)
                 val f2 = txt.fontMetrics
                 c.drawText(display(k.alts[0]), cell.r.right - dp(10f), cell.r.top + dp(6f) - f2.ascent, txt)
@@ -570,6 +573,12 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
 
         popup?.let { p ->
             val corner = dp(14f)
+            // انبثاق متدرّج من جهة المفتاح
+            val grow = ((SystemClock.uptimeMillis() - p.born) / 130f).coerceIn(0f, 1f)
+            val scale = 0.6f + 0.4f * grow
+            c.save()
+            c.scale(scale, scale, p.box.centerX(), if (p.below) p.box.top else p.box.bottom)
+            if (grow < 1f) postInvalidateOnAnimation()
             fill.style = Paint.Style.FILL
             fill.shader = null
             fill.color = Color.argb(80, 0, 0, 0)
@@ -586,9 +595,10 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
                     c.drawRoundRect(r, dp(10f), dp(10f), fill)
                 }
                 txt.color = if (i == p.hover) pal.onAccent else pal.text
-                txt.textSize = sp(24f)
-                centerText(c, display(p.items[i]), r)
+                txt.textSize = sp(if (p.lang) 17f else 24f)
+                centerText(c, if (p.lang) p.items[i] else display(p.items[i]), r)
             }
+            c.restore()
         }
         if (animating) postInvalidateOnAnimation()
     }
@@ -607,12 +617,34 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         return if (bd <= dp(8f) * dp(8f)) best else null
     }
 
+    private val audio by lazy {
+        (context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager).apply { loadSoundEffects() }
+    }
+
+    /** صوت مختلف للمسافة والحذف والإدخال، ولا صوت في الوضع الصامت. */
+    private fun clickSound(kind: Kind) {
+        if (audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        val fx = when (kind) {
+            Kind.DELETE -> android.media.AudioManager.FX_KEYPRESS_DELETE
+            Kind.SPACE -> android.media.AudioManager.FX_KEYPRESS_SPACEBAR
+            Kind.ENTER -> android.media.AudioManager.FX_KEYPRESS_RETURN
+            else -> android.media.AudioManager.FX_KEYPRESS_STANDARD
+        }
+        audio.playSoundEffect(fx, cfg.soundVol / 100f)
+    }
+
+    /** لون التمييز إن كان واضحاً على الخلفية، وإلا لون النص. */
+    private fun readableAccent(): Int {
+        val back = if (cfg.night) 0.03f else 0.8f
+        return if (kotlin.math.abs(Color.luminance(pal.accent) - back) < 0.18f) pal.text else pal.accent
+    }
+
     private fun begin(id: Int, x: Float, y: Float) {
         val cell = hit(x, y) ?: return
         val p = Press(cell, x, y)
         presses[id] = p
         buzz()
-        if (cfg.sound) playSoundEffect(SoundEffectConstants.CLICK)
+        if (cfg.sound) clickSound(cell.key.kind)
         val k = cell.key
         when {
             k.kind == Kind.DELETE -> {
@@ -637,13 +669,10 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
             k.kind == Kind.SPACE -> {
                 val r = Runnable {
                     p.longDone = true
-                    presses.remove(id)
-                    releasedAt[p.cell] = SystemClock.uptimeMillis()
-                    listener?.onLangLongPress()
-                    invalidate()
+                    openLanguagePopup(id, p)
                 }
                 p.job = r
-                handler.postDelayed(r, cfg.longPressMs * 2L)
+                handler.postDelayed(r, cfg.longPressMs.toLong())
             }
         }
         invalidate()
@@ -673,7 +702,30 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         invalidate()
     }
 
+    /** ضغط مطوّل على المسافة ثم تمرير: العربية / English / لوحة مفاتيح أخرى. */
+    private fun openLanguagePopup(id: Int, p: Press) {
+        if (popup != null) return
+        buzz()
+        val items = listOf("العربية", "English", "⌨")
+        val cw = minOf(dp(104f), (width - dp(8f)) / items.size)
+        val total = cw * items.size
+        val x0 = (p.cell.r.centerX() - total / 2f).coerceIn(dp(4f), maxOf(dp(4f), width - total - dp(4f)))
+        val kh = p.cell.r.height()
+        val y0 = p.cell.r.top - kh - dp(10f)
+        val rects = items.indices.map { RectF(x0 + it * cw + dp(3f), y0 + dp(3f), x0 + (it + 1) * cw - dp(3f), y0 + kh - dp(3f)) }
+        // يبدأ التحديد على اللغة الأخرى: ضغطة مطوّلة ثم رفع تبدّل اللغة
+        val other = if (isEnglish()) 0 else 1
+        val pop = Popup(id, items, rects, RectF(x0, y0, x0 + total, y0 + kh), false, p.cell.r.top, p.cell.r.bottom, true, other, p.lastX)
+        pop.hover = other
+        popup = pop
+        invalidate()
+    }
+
     private fun hoverAt(pop: Popup, x: Float, y: Float): Int {
+        if (pop.lang) {
+            if (y > pop.cellBottom + dp(40f)) return -1
+            return (pop.base + Math.round((x - pop.originX) / dp(56f))).coerceIn(0, pop.items.size - 1)
+        }
         val cancel = if (pop.below) y < pop.cellTop - dp(30f) else y > pop.cellBottom + dp(40f)
         return if (cancel) -1 else pop.nearest(x)
     }
@@ -687,7 +739,13 @@ class KeyboardView(context: Context, private var cfg: KbConfig) : View(context) 
         if (pop != null && pop.pointer == id) {
             val h = if (cancel) -1 else hoverAt(pop, x, y)
             popup = null
-            if (h >= 0) { listener?.onText(pop.items[h]); afterChar() }
+            if (pop.lang) {
+                if (h == 2) listener?.onLangLongPress()
+                else if (h >= 0) {
+                    showLanguage(h == 1)
+                    if (cfg.preview) fades.add(Fade(RectF(p.cell.r), pop.items[h], now))
+                }
+            } else if (h >= 0) { listener?.onText(pop.items[h]); afterChar() }
             invalidate()
             return
         }

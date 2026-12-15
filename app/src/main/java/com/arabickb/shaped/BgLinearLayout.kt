@@ -81,6 +81,19 @@ class BgLinearLayout(context: Context) : LinearLayout(context) {
         invalidate()
     }
 
+    /** اللون الظاهر عند أسفل الخلفية، لدمج شريط التنقل معها. */
+    fun bottomColor(): Int {
+        val b = bmp
+        if (mode == 2 && b != null) {
+            val h = maxOf(1, b.height / 8)
+            val strip = Bitmap.createBitmap(b, 0, b.height - h, b.width, h)
+            val c = Bitmap.createScaledBitmap(strip, 1, 1, true).getPixel(0, 0)
+            val k = 1f - dim.coerceIn(0, 90) / 100f
+            return Color.rgb((Color.red(c) * k).toInt(), (Color.green(c) * k).toInt(), (Color.blue(c) * k).toInt())
+        }
+        return if (mode == 1) Backgrounds.GRADS[grad.coerceIn(0, Backgrounds.GRADS.size - 1)].last() else bg
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()

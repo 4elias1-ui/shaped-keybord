@@ -9,8 +9,8 @@ android {
         applicationId = "com.arabickb.shaped"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "7.3"
+        versionCode = 16
+        versionName = "7.7"
     }
     signingConfigs {
         create("shared") {

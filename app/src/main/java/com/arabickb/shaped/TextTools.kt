@@ -39,6 +39,19 @@ object TextTools {
         return all.filter { val k = searchKey(it); q in k || q.reversed() in k }
     }
 
+    /** يضبط المسافات حول علامات الترقيم العربية. */
+    fun tidy(s: String): String = s
+        .replace(Regex("[ \\t]{2,}"), " ")
+        .replace(Regex("[ \\t]+([،؛؟!,])"), "$1")
+        .replace(Regex("([،؛؟])(?=\\p{L})"), "$1 ")
+
+    fun writerReport(s: String): String {
+        val words = s.split(Regex("\\s+")).count { it.isNotEmpty() }
+        val sentences = s.split(Regex("[.!?؟…\n]+")).count { it.isNotBlank() }
+        val paragraphs = s.split(Regex("\n\\s*\n")).count { it.isNotBlank() }
+        return "$words كلمة • $sentences جملة • $paragraphs فقرة • قراءة ${(words + 199) / 200} د"
+    }
+
     fun stats(s: String): String {
         val words = s.split(Regex("\\s+")).count { it.isNotEmpty() }
         return "الكلمات: $words • الأحرف: ${s.codePointCount(0, s.length)} • الأسطر: ${s.lines().size}"

@@ -87,11 +87,7 @@ class MainActivity : AppCompatActivity() {
             for (chunk in list.chunked(3)) {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 for (t in chunk) {
-                    val col = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(4), dp(4), dp(4), dp(4))
-                        setOnClickListener { useTheme(t.name, t.data) }
-                    }
+                    val col = card(t.name == current) { useTheme(t.name, t.data) }
                     col.addView(ThemeSwatch(this, t), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
                     col.addView(TextView(this).apply {
                         text = if (t.name == current) "✓ " + t.name else t.name
@@ -117,7 +113,8 @@ class MainActivity : AppCompatActivity() {
                     show(i)
                 }
                 alpha = if (i == 0) 1f else 0.5f
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0x22808080) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(4), dp(2), dp(6)) })
         }
         val random = TextView(this).apply {
             text = "🎲 ولّد لي ثيماً عشوائياً"
@@ -131,6 +128,40 @@ class MainActivity : AppCompatActivity() {
         root.addView(grid)
         show(0)
         return root
+    }
+
+    /** شبكة معاينات لأشكال المفاتيح. */
+    private fun shapePicker(): View {
+        val names = listOf("ناعم", "مسطّح", "حدود", "زجاجي", "ثلاثي الأبعاد", "توهّج", "متدرّج", "كبسولة", "بسيط")
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val selected = prefs.getInt("kstyle", 0)
+        for (chunk in names.indices.chunked(3)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (i in chunk) {
+                val sample = ThemeDef(names[i], "kstyle=$i;radius=12", 0xFF17191E.toInt(), 0xFF3A3F4B.toInt(), 0xFF5B7CFA.toInt(), 0xFFFFFFFF.toInt())
+                val col = card(i == selected) {
+                    prefs.edit().putInt("kstyle", i).putLong("stamp", System.currentTimeMillis()).apply()
+                    recreate()
+                }
+                col.addView(ThemeSwatch(this, sample), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)))
+                col.addView(TextView(this).apply {
+                    text = if (i == selected) "✓ " + names[i] else names[i]
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                })
+                row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            grid.addView(row)
+        }
+        return grid
+    }
+
+    /** بطاقة قابلة للضغط، بإطار أزرق إن كانت المختارة. */
+    private fun card(on: Boolean, click: () -> Unit): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(5), dp(5), dp(5), dp(5))
+        if (on) background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(0x225B7CFA); setStroke(dp(2), 0xFF5B7CFA.toInt()) }
+        setOnClickListener { click() }
     }
 
     private fun useTheme(name: String, data: String) {
@@ -273,51 +304,51 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ===== نافذة اختيار لون =====
+    /** لوحة سفلية: معاينة، شبكة ألوان بدرجاتها، ورمز اختياري. */
     private fun colorDialog(title: String, key: String, onDone: () -> Unit) {
+        var chosen = if (prefs.contains(key)) prefs.getInt(key, 0) else 0xFF3F5EFB.toInt()
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), 0)
+            setPadding(dp(18), dp(16), dp(18), dp(24))
         }
-        val start = if (prefs.contains(key)) prefs.getInt(key, 0) else 0xFF3F5EFB.toInt()
-        val hsv = FloatArray(3)
-        Color.colorToHSV(start, hsv)
-        val swatch = View(this)
-        val hex = EditText(this).apply { hint = "#RRGGBB"; inputType = InputType.TYPE_CLASS_TEXT }
-        fun cur(): Int = Color.HSVToColor(hsv)
-        fun sync() {
-            swatch.setBackgroundColor(cur())
-            hex.setText(String.format("#%06X", 0xFFFFFF and cur()))
+        val preview = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; text = title }
+        val hex = EditText(this).apply { textSize = 14f; gravity = Gravity.CENTER; inputType = InputType.TYPE_CLASS_TEXT }
+        fun show(color: Int) {
+            chosen = color
+            preview.background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(color) }
+            preview.setTextColor(if (Color.luminance(color) > 0.4f) Color.BLACK else Color.WHITE)
+            hex.setText(String.format("#%06X", 0xFFFFFF and color))
         }
-        fun bar(label: String, max: Int, init: Int, set: (Int) -> Unit) {
-            box.addView(TextView(this).apply { text = label })
-            val sb = SeekBar(this)
-            sb.max = max
-            sb.progress = init
-            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { if (u) { set(p); sync() } }
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
-            box.addView(sb)
-        }
-        box.addView(swatch, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
-        bar("الدرجة", 360, hsv[0].toInt()) { hsv[0] = it.toFloat() }
-        bar("التشبع", 100, (hsv[1] * 100).toInt()) { hsv[1] = it / 100f }
-        bar("السطوع", 100, (hsv[2] * 100).toInt()) { hsv[2] = it / 100f }
-        box.addView(hex)
-        sync()
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(box)
-            .setPositiveButton("حفظ") { _, _ ->
-                val t = hex.text.toString().trim()
-                val parsed = try { Color.parseColor(if (t.startsWith("#")) t else "#$t") } catch (e: Exception) { null }
-                edit { putInt(key, parsed ?: cur()) }
-                onDone()
+        box.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
+        val hues = listOf(0f, 28f, 48f, 130f, 175f, 215f, 265f, 325f)
+        val shades = listOf(0.18f to 1f, 0.45f to 1f, 0.75f to 0.95f, 0.85f to 0.7f, 0.8f to 0.4f)
+        val rows = listOf(listOf("FFFFFF", "E5E7EB", "C4C8CF", "9CA3AF", "6B7280", "374151", "18181B", "000000").map { Color.parseColor("#$it") }) +
+            shades.map { (sat, value) -> hues.map { Color.HSVToColor(floatArrayOf(it, sat, value)) } }
+        for (line in rows) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (color in line) {
+                val dot = View(this).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(1), 0x55808080) }
+                    setOnClickListener { show(color) }
+                }
+                row.addView(dot, LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(3), dp(7), dp(3), 0) })
             }
-            .setNeutralButton("افتراضي") { _, _ -> edit { remove(key) }; onDone() }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            box.addView(row)
+        }
+        box.addView(hex)
+        show(chosen)
+        fun action(label: String, f: () -> Unit) = MaterialButton(this).apply { text = label; setOnClickListener { f() } }
+        box.addView(action("حفظ") {
+            val t = hex.text.toString().trim().removePrefix("#")
+            val typed = try { Color.parseColor("#$t") } catch (e: Exception) { null }
+            edit { putInt(key, typed ?: chosen) }
+            sheet.dismiss()
+            onDone()
+        })
+        box.addView(action("لون الثيم الافتراضي") { edit { remove(key) }; sheet.dismiss(); onDone() })
+        sheet.setContentView(android.widget.ScrollView(this).apply { addView(box) })
+        sheet.show()
     }
 
     /** يعرض حجم القواميس وما تعلّمه الكيبورد. */
@@ -330,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         val learned = Suggester(prefs).learnedCount()
         val msg = "العربية: ${count("words_ar.txt")} كلمة\nالإنجليزية: ${count("words_en.txt")} كلمة\n" +
             "تنبؤ الكلمة التالية: ${count("next_ar.txt") + count("next_en.txt")} سطراً\nمرادفات: ${count("synonyms.txt")} مجموعة\n" +
-            "إيموجي مقترحة بالكلمات: ${count("emoji_keywords.txt")} رمزاً\nكلمات تعلّمها الكيبورد منك: $learned\nكلمات رائجة: ${count("extra_ar.txt") + count("extra_en.txt")}"
+            "إيموجي مقترحة بالكلمات: ${count("emoji_keywords.txt")} رمزاً\nكلمات تعلّمها الكيبورد منك: $learned\nكلمات رائجة: ${count("extra_ar.txt") + count("extra_en.txt")}\nكلمات إضافية: ${count("more_ar.txt") + count("more_en.txt")}"
         AlertDialog.Builder(this).setTitle("إحصاءات القاموس").setMessage(msg).setPositiveButton("حسناً", null).show()
     }
 
@@ -410,7 +441,8 @@ class MainActivity : AppCompatActivity() {
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(4))
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0x14808080) }
             }
             val s = MaterialSwitch(ctx).apply {
                 isChecked = prefs.getBoolean(key, def)
@@ -448,18 +480,28 @@ class MainActivity : AppCompatActivity() {
             })
             cur.addView(sb, lp())
         }
+        fun rowBg() = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0x14808080) }
         fun spinner(label: String, key: String, items: List<String>, def: Int) {
-            cur.addView(body(label))
-            val sp = Spinner(ctx)
-            sp.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, items)
-            sp.setSelection(prefs.getInt(key, def).coerceIn(0, items.size - 1))
-            sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    if (pos != prefs.getInt(key, def)) edit { putInt(key, pos) }
+            fun now() = prefs.getInt(key, def).coerceIn(0, items.size - 1)
+            val value = TextView(ctx).apply { textSize = 13f; setTextColor(cPrimary); text = items[now()] }
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rowBg()
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                addView(TextView(ctx).apply { textSize = 14f; text = label })
+                addView(value)
+                setOnClickListener {
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                        .setTitle(label)
+                        .setSingleChoiceItems(items.toTypedArray(), now()) { d, pos ->
+                            edit { putInt(key, pos) }
+                            value.text = items[pos]
+                            d.dismiss()
+                        }
+                        .show()
                 }
-                override fun onNothingSelected(p: AdapterView<*>?) {}
             }
-            cur.addView(sp, lp())
+            cur.addView(row, lp())
         }
         fun preset(name: String, vararg v: Pair<String, Int?>) {
             cur.addView(btn(name) {
@@ -472,9 +514,14 @@ class MainActivity : AppCompatActivity() {
             val tv = TextView(ctx).apply { text = label; textSize = 15f }
             val swatch = View(ctx)
             fun paint() {
-                swatch.setBackgroundColor(if (prefs.contains(key)) prefs.getInt(key, 0) else 0xFF9E9E9E.toInt())
+                swatch.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (prefs.contains(key)) prefs.getInt(key, 0) else 0xFF9E9E9E.toInt())
+                    setStroke(dp(2), 0x55808080)
+                }
             }
             paint()
+            row.setOnClickListener { colorDialog(label, key) { paint() } }
             val change = btn("تغيير") { colorDialog(label, key) { paint() } }
             row.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(swatch, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(8); marginStart = dp(8) })
@@ -530,7 +577,8 @@ class MainActivity : AppCompatActivity() {
             header.addView(chev)
             val content = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                visibility = if (expanded) View.VISIBLE else View.GONE
+                val saved = prefs.getString("ui_open", null)
+                visibility = if (if (saved == null) expanded else saved == titleText) View.VISIBLE else View.GONE
                 setPadding(0, 0, 0, dp(6))
             }
             val refresh = { chev.text = if (content.visibility == View.VISIBLE) "⌄" else "‹" }
@@ -543,6 +591,8 @@ class MainActivity : AppCompatActivity() {
                     sec.second()
                 }
                 if (!wasOpen) content.visibility = View.VISIBLE
+                prefs.edit().putString("ui_open", if (wasOpen) "" else titleText).apply()
+                card.setStrokeColor(if (wasOpen) 0x33808080 else cOnVar)
                 refresh()
             }
             inner.addView(header)
@@ -619,8 +669,10 @@ class MainActivity : AppCompatActivity() {
         section("الأشكال والمفاتيح", "🔷", false) {
             spinner("وضع الألوان", "theme", listOf("حسب النظام", "فاتح", "داكن", "أسود تماماً (AMOLED)"), 0)
             spinner("لون التمييز", "accent", listOf("أزرق", "أخضر", "وردي", "بنفسجي", "برتقالي", "سماوي"), 5)
-            spinner("شكل المفاتيح", "kstyle", listOf("ناعم متدرّج", "مسطّح", "حدود فقط", "زجاجي", "ثلاثي الأبعاد", "توهّج", "متدرّج ملوّن", "كبسولة", "بسيط بلا خلفية"), 0)
+            cur.addView(shapePicker())
             slider("عمق المفتاح (للشكل ثلاثي الأبعاد)", "depth", 1, 6, 3, " dp")
+            spinner("الشريط السفلي تحت الكيبورد", "navmode", listOf("مدمج مع الخلفية (يختفي)", "بلون مخصص", "ظاهر بالأبيض"), 0)
+            colorRow("لون الشريط السفلي (مع خيار: بلون مخصص)", "c_nav")
             spinner("شكل مفتاح Enter", "enter_style", listOf("كلاسيكي ↵", "ممتلئ", "مستدير", "نص «إدخال»"), 1)
             sw("تغيير أيقونة Enter حسب الحقل (إرسال / بحث / تم / التالي)", "enter_dyn", true)
             sw("حروف عريضة", "bold", false)
@@ -788,6 +840,7 @@ class MainActivity : AppCompatActivity() {
             sw("اهتزاز عند اللمس", "haptic", true)
             slider("قوة الاهتزاز (0 = اهتزاز النظام)", "vibms", 0, 40, 14, " ms")
             sw("صوت عند اللمس", "sound", false)
+            slider("مستوى صوت النقر", "soundvol", 5, 100, 60, "%")
         }
 
         section("العبارات الجاهزة", "💬", false) {
@@ -887,7 +940,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         section("عن التطبيق", "ℹ", false) {
-            cur.addView(body("mitoboard — الإصدار 7.0"))
+            cur.addView(body("mitoboard — الإصدار 7.7"))
             cur.addView(body("الجديد في 7.0: اسم وأيقونة جديدان، قاموس نحو 20 ألف كلمة لكل لغة، فهم سياق الجملة في الاقتراح والتصحيح (ثلاثيات من كتابتك + قواعد a/an وأن/إن)، إيموجي مقترحة، اختصارات نص، نافذة تأكيد التصحيح، وتبديلات كثيرة في قسم الاقتراح والتصحيح الذكي."))
             cur.addView(body("الخصوصية: كل ما يتعلمه الكيبورد يبقى على جهازك فقط."))
         }
@@ -899,8 +952,12 @@ class MainActivity : AppCompatActivity() {
             preset("كبير ومريح", "height" to 68, "height_p" to 52, "font" to 115, "gap" to 8, "radius" to 14, "width" to 100)
             preset("مدمج", "height" to 46, "height_p" to 38, "font" to 90, "gap" to 4, "radius" to 8, "width" to 100)
             cur.addView(btn("إعادة ضبط كل الإعدادات") {
-                edit { clear() }
-                recreate()
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle("إعادة ضبط كل شيء؟")
+                    .setMessage("سيُمسح كل شيء: الإعدادات والكلمات المتعلَّمة والحافظة والعبارات والمسودة. لا يمكن التراجع.")
+                    .setPositiveButton("امسح") { _, _ -> edit { clear() }; recreate() }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
             }, lp())
         }
 

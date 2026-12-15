@@ -4938,7 +4938,6 @@ obtaining
 obtained
 occurs
 occuring
-occured
 offers
 offering
 offered
@@ -5021,7 +5020,6 @@ praying
 prayed
 prefers
 prefering
-prefered
 prepares
 preparing
 prepared
@@ -5595,7 +5593,6 @@ sets
 setting
 setted
 begins
-begining
 began
 begun
 believes
@@ -5802,7 +5799,6 @@ carefully
 quietly
 clearly
 safely
-truely
 perfectly
 normally
 bigger
@@ -9092,7 +9088,6 @@ commissioned
 commissioner
 commits
 commiting
-commited
 commitment
 committees
 communicates
@@ -10657,7 +10652,6 @@ recycled
 reductions
 refers
 refering
-refered
 referer
 references
 referencing

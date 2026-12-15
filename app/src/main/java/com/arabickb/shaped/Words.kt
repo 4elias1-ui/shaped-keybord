@@ -215,7 +215,7 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
     // الكلمات الرائجة (extra_*.txt) تُرفع بعد أشيع 4000 كلمة
     private fun ranked(lang: String, builtIn: List<String>): List<String> {
         val base = readAsset("words_$lang.txt")
-        return (base.take(4000) + readAsset("extra_$lang.txt") + base.drop(4000) + builtIn).distinct()
+        return (base.take(4000) + readAsset("extra_$lang.txt") + base.drop(4000) + builtIn + readAsset("more_$lang.txt")).distinct()
     }
 
     private val arDict: List<Pair<String, String>> by lazy {
@@ -745,11 +745,16 @@ class Suggester(private val prefs: SharedPreferences, private val ctx: Context? 
     fun starters(english: Boolean, n: Int): List<String> =
         (if (english) Words.EN_STARTERS else Words.AR_STARTERS).take(n)
 
+    private val fixesAr by lazy { loadFixes("ar") }
+    private val fixesEn by lazy { loadFixes("en") }
+    private fun loadFixes(lang: String): Map<String, String> =
+        readAsset("fixes_$lang.txt").filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+
     fun fix(word: String): String? {
         if (noFix.contains(word) || noFix.contains(norm(word))) return null
-        val f = Words.FIX[word]
+        val f = Words.FIX[word] ?: fixesAr[word]
         if (f != null && f != word) return f
-        val e = Words.FIX_EN[word.lowercase()] ?: return null
+        val e = Words.FIX_EN[word.lowercase()] ?: fixesEn[word.lowercase()] ?: return null
         val out = when {
             word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> e.uppercase()
             word[0].isUpperCase() -> e.replaceFirstChar { it.uppercaseChar() }

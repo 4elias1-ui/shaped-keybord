@@ -315,6 +315,12 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         wchip("مرادفات") { showSynonyms() }
         wchip("＋ قاموسي") { addWordToDictionary() }
         wchip("⏱ سباق") { toggleSprint() }
+        wchip("📊 تقرير") { toast(TextTools.writerReport(allText())) }
+        wchip("✨ تنسيق المحدد") { tidySelection() }
+        wchip("• قائمة") { val b = beforeText(); writerRaw(if (b.isEmpty() || b.endsWith("\n")) "• " else "\n• ") }
+        wchip("💾 مسودة") { saveDraft() }
+        wchip("📄 استرجاع") { restoreDraft() }
+        wchip("⧉ نسخ الكل") { copyAll() }
         wchip("تشكيل") {
             val on = writerBar2.visibility != View.VISIBLE
             prefs.edit().putBoolean("w_row2", on).apply()
@@ -525,6 +531,34 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         updateSuggestions()
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        applyNavBar()
+    }
+
+    /** يلوّن شريط التنقل تحت الكيبورد ويجعل أيقوناته واضحة عليه. */
+    @Suppress("DEPRECATION")
+    private fun applyNavBar() {
+        val w = window?.window ?: return
+        val color = when (cfg.navMode) {
+            1 -> if (cfg.navColor != 0) cfg.navColor else rootView?.bottomColor() ?: return
+            2 -> android.graphics.Color.WHITE
+            else -> rootView?.bottomColor() ?: return
+        } or (0xFF shl 24)
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        w.navigationBarColor = color
+        if (android.os.Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
+        val light = android.graphics.Color.luminance(color) > 0.5f
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val flag = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            w.insetsController?.setSystemBarsAppearance(if (light) flag else 0, flag)
+        } else {
+            val flag = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val old = w.decorView.systemUiVisibility
+            w.decorView.systemUiVisibility = if (light) old or flag else old and flag.inv()
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         resetSegment()
@@ -559,6 +593,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         writer = prefs.getBoolean("writer", false)
         loadLists()
         rootView?.applyBg(cfg, converting)
+        applyNavBar()
         captureClip()
         // اختيار اللوحة المناسبة للحقل
         if (cls == EditorInfo.TYPE_CLASS_NUMBER || cls == EditorInfo.TYPE_CLASS_PHONE) keyboard.showNumbers()
@@ -939,11 +974,12 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         if (ic == null) { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); return }
         val lastLine = (ic.getTextBeforeCursor(300, 0)?.toString() ?: "").substringAfterLast('\n')
         if (lastLine.isNotEmpty() && lastLine.isBlank()) ic.deleteSurroundingText(lastLine.length, 0)
-        else if (lastLine.trim() == "—") ic.deleteSurroundingText(lastLine.length, 0) // سطر حوار فارغ: ينهي الحوار
+        else if (lastLine.trim() == "—" || lastLine.trim() == "•") ic.deleteSurroundingText(lastLine.length, 0) // سطر حوار فارغ: ينهي الحوار
         sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         val t = lastLine.trimStart()
         val add = when {
             lastLine.isBlank() -> ""
+            t.startsWith("• ") && t.length > 2 -> "• "
             cfg.wDialogue && t.startsWith("— ") && t.length > 2 -> "— "
             cfg.wIndent > 0 -> " ".repeat(cfg.wIndent.coerceIn(0, 8))
             else -> ""
@@ -980,6 +1016,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         converting = on
         prefs.edit().putBoolean("convert", on).apply()
         rootView?.applyBg(cfg, converting)
+        applyNavBar()
         resetSegment()
         updateUi()
     }
@@ -1474,6 +1511,38 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
         return true
     }
 
+    private fun allText(): String =
+        currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)?.text?.toString().orEmpty()
+
+    private fun tidySelection() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)?.toString()
+        if (sel.isNullOrEmpty()) { toast("حدّد نصاً أولاً"); return }
+        ic.commitText(TextTools.tidy(sel), 1)
+        resetSegment()
+        updateUi()
+    }
+
+    private fun saveDraft() {
+        if (passwordField) return
+        val t = allText()
+        if (t.isBlank()) { toast("لا يوجد نص لحفظه"); return }
+        prefs.edit().putString("w_draft", t).apply()
+        toast("حُفظت المسودة")
+    }
+
+    private fun restoreDraft() {
+        val t = prefs.getString("w_draft", null)
+        if (t == null) toast("لا توجد مسودة محفوظة") else writerRaw(t)
+    }
+
+    private fun copyAll() {
+        if (passwordField) return
+        val t = allText()
+        if (t.isNotEmpty()) clipMgr?.setPrimaryClip(android.content.ClipData.newPlainText("text", t))
+        toast(if (t.isEmpty()) "لا يوجد نص" else "نُسخ النص كله")
+    }
+
     /** حوار: شرطة في بداية السطر (وسطر جديد إن لم نكن في بدايته). */
     private fun writerDialogue() {
         val b = beforeText()
@@ -1484,7 +1553,7 @@ class ShapedKeyboardService : InputMethodService(), KeyboardView.Listener, ToolA
     private fun writerDeleteSentence() {
         if (active()) { toast("متاح في الكتابة العادية فقط"); return }
         val ic = currentInputConnection ?: return
-        val b = ic.getTextBeforeCursor(400, 0)?.toString() ?: return
+        val b = ic.getTextBeforeCursor(4000, 0)?.toString() ?: return
         var n = b.length
         while (n > 0 && (b[n - 1].isWhitespace() || b[n - 1] in ".!?؟…")) n--
         while (n > 0 && b[n - 1] !in ".!?؟…\n") n--

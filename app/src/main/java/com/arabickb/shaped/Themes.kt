@@ -119,7 +119,13 @@ class ThemeSwatch(context: Context, private val def: ThemeDef) : View(context) {
                     p.strokeWidth = d
                     p.color = def.accent
                 }
+                when (style) {
+                    3 -> p.alpha = 110
+                    6 -> p.shader = LinearGradient(rf.left, rf.top, rf.right, rf.bottom, p.color, def.accent, Shader.TileMode.CLAMP)
+                    8 -> if (p.color == def.key) p.alpha = 25
+                }
                 c.drawRoundRect(rf, r2, r2, p)
+                p.shader = null
                 p.style = Paint.Style.FILL
             }
         }
